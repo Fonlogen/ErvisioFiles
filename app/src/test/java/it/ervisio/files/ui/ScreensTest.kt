@@ -73,7 +73,7 @@ class ScreensTest {
         compose.onNodeWithText("SFTP").performClick()
         compose.onNode(hasSetTextAction() and hasText("Host")).performTextInput("vps.example.com")
         compose.onNodeWithText("Salva").performClick()
-        compose.onNodeWithText("Inserisci il nome utente").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Inserisci il nome utente").assertIsDisplayed()
         compose.onNode(hasSetTextAction() and hasText("Utente")).performScrollTo().performTextInput("mario")
         compose.onNodeWithText("Salva").performClick()
         compose.waitUntil(5000) { saved != null }

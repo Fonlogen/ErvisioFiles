@@ -73,6 +73,7 @@ fun ConnectionEditScreen(connectionId: String?, onBack: () -> Unit, onSaved: (Ne
     var pendingFingerprint by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
 
     fun current(): NetworkConnection {
         val port = portText.toIntOrNull() ?: -1
@@ -110,8 +111,19 @@ fun ConnectionEditScreen(connectionId: String?, onBack: () -> Unit, onSaved: (Ne
             )
         },
         bottomBar = {
-            Row(Modifier.fillMaxWidth().imePadding().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
+            Column(Modifier.fillMaxWidth().imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            error?.let { Banner(false, it) }
+                when (val t = test) {
+                    TestResult.Running -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp); Text("Connessione in corso…")
+                    }
+                    is TestResult.Ok -> Banner(true, "Connessione riuscita · ${t.count} ${if (t.count == 1) "elemento trovato" else "elementi trovati"}")
+                    is TestResult.Failed -> Banner(false, t.message)
+                    null -> {}
+                }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
                 OutlinedButton(onClick = {
+                    focusManager.clearFocus()
                     val cfg = current()
                     cfg.validate()?.let { error = it; return@OutlinedButton }
                     error = null
@@ -128,6 +140,7 @@ fun ConnectionEditScreen(connectionId: String?, onBack: () -> Unit, onSaved: (Ne
                     }
                 }) { Text("Prova connessione") }
                 Button(onClick = {
+                    focusManager.clearFocus()
                     val cfg = current()
                     cfg.validate()?.let { error = it; return@Button }
                     scope.launch {
@@ -136,6 +149,7 @@ fun ConnectionEditScreen(connectionId: String?, onBack: () -> Unit, onSaved: (Ne
                         onSaved(saved)
                     }
                 }) { Text("Salva") }
+            }
             }
         },
     ) { inner ->
@@ -209,15 +223,6 @@ fun ConnectionEditScreen(connectionId: String?, onBack: () -> Unit, onSaved: (Ne
             ) { conn = conn.copy(allowInsecureTls = it) }
             SwitchRow("Mostra in Sfoglia", "Aggiunge il percorso alla schermata principale", conn.showInBrowse) { conn = conn.copy(showInBrowse = it) }
 
-            error?.let { Banner(false, it) }
-            when (val t = test) {
-                TestResult.Running -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp); Text("Connessione in corso…")
-                }
-                is TestResult.Ok -> Banner(true, "Connessione riuscita · ${t.count} ${if (t.count == 1) "elemento trovato" else "elementi trovati"}")
-                is TestResult.Failed -> Banner(false, t.message)
-                null -> {}
-            }
             Spacer(Modifier.size(8.dp))
         }
     }
