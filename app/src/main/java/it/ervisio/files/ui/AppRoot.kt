@@ -181,9 +181,11 @@ private fun MainNav() {
         }
     }
 
+    val picker = LocalPicker.current
     val openFile: (String, VfsEntry) -> Unit = { src, e ->
         when {
             e.isDirectory -> nav.navigate(Routes.folder(src, e.path))
+            picker != null -> withLocal(listOf(Location(src, e.path))) { picker(it) }
             FileOpener.hasInternalViewer(e.name) -> nav.navigate(Routes.viewer(src, e.path))
             e.extension == "zip" -> extractAsk = Location(src, e.path)
             else -> withLocal(listOf(Location(src, e.path))) { files ->
@@ -194,6 +196,8 @@ private fun MainNav() {
     val shareFiles: (List<Location>) -> Unit = { locs -> withLocal(locs) { files -> FileOpener.share(context, files) } }
     val navigate: (String) -> Unit = { nav.navigate(it) }
     val back: () -> Unit = { if (!nav.popBackStack()) (context as? android.app.Activity)?.finish() }
+
+    LaunchedEffect(picker) { if (picker != null) appState.toast("Scegli un file da allegare") }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },

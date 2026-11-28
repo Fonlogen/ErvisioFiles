@@ -16,6 +16,9 @@ import kotlinx.coroutines.flow.receiveAsFlow
 
 val LocalContainer = compositionLocalOf<AppContainer> { error("AppContainer not provided") }
 
+/** Non-null when another app launched us to pick a file (ACTION_GET_CONTENT). */
+val LocalPicker = compositionLocalOf<((List<java.io.File>) -> Unit)?> { null }
+
 /** Items cut or copied, waiting to be pasted. */
 data class ClipboardContent(val items: List<Location>, val move: Boolean)
 
