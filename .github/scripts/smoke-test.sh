@@ -8,7 +8,24 @@ OUT="${2:-smoke}"
 PKG=it.ervisio.files
 mkdir -p "$OUT"
 
-dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml; }
+raw_dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml; }
+# Emulators on CI sometimes show "X isn't responding" for system apps: press "Wait" and go on.
+dump() {
+  local xml
+  xml="$(raw_dump)"
+  if echo "$xml" | grep -q "isn't responding"; then
+    local b
+    b="$(echo "$xml" | tr '>' '\n' | grep -F 'text="Wait"' | head -1 | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]')"
+    if [ -n "$b" ]; then
+      read -r x1 y1 x2 y2 <<<"$(echo "$b" | grep -oE '[0-9]+' | tr '\n' ' ')"
+      adb shell input tap $(( (x1 + x2) / 2 )) $(( (y1 + y2) / 2 )); sleep 2
+    else
+      adb shell input keyevent 4; sleep 2
+    fi
+    xml="$(raw_dump)"
+  fi
+  echo "$xml"
+}
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 # Taps the centre of the first node whose text, content-desc or hint equals $1.
 tap_text() {
