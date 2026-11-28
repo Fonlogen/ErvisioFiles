@@ -13,7 +13,9 @@ shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 # Taps the centre of the first node whose text, content-desc or hint equals $1.
 tap_text() {
   local label="$1" xml bounds node
-  for _ in $(seq 1 15); do
+  for i in $(seq 1 15); do
+    # Hide the keyboard and scroll down a little when the element is not on screen.
+    if [ "$i" -gt 3 ]; then adb shell input keyevent 111; adb shell input swipe 540 1600 540 1100 400; sleep 1; fi
     xml="$(dump)"
     node="$(echo "$xml" | tr '>' '\n' | grep -F -e "text=\"$label\"" -e "content-desc=\"$label\"" -e "hint=\"$label\"" | head -1)"
     bounds="$(echo "$node" | grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"')"
@@ -54,7 +56,6 @@ type_into "Host" "10.0.2.2" || fail "host"
 type_into "Condivisione" "test" || fail "share"
 adb shell input keyevent 111 # hide keyboard (ESC)
 sleep 1
-adb shell input swipe 500 1500 500 700 300
 type_into "Utente (vuoto = ospite)" "ervisio" || fail "user"
 type_into "Password" "ervisio-pass" || fail "password"
 adb shell input keyevent 111
