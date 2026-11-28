@@ -21,6 +21,8 @@ import it.ervisio.files.data.ThemeMode
 import it.ervisio.files.ui.screens.BrowseScreen
 import it.ervisio.files.ui.screens.ConnectionEditScreen
 import it.ervisio.files.ui.screens.FolderScreen
+import it.ervisio.files.ui.screens.FolderActions
+import androidx.compose.ui.test.onNodeWithContentDescription
 import it.ervisio.files.ui.theme.ErvisioTheme
 import it.ervisio.files.vfs.LocalFileProvider
 import it.ervisio.files.vfs.NetworkConnection
@@ -55,16 +57,16 @@ class ScreensTest {
     @Test fun browseShowsSections() {
         var route: String? = null
         setScreen { BrowseScreen(navigate = { route = it }, openFile = { _, _ -> }) }
-        compose.onNodeWithText("Cerca file e cartelle").assertIsDisplayed()
-        compose.onNodeWithText("Categorie").assertIsDisplayed()
-        compose.onNodeWithText("Immagini").assertIsDisplayed()
-        compose.onNodeWithText("Percorso di rete", useUnmergedTree = true).assertExists().performClick()
-        assertEquals(Routes.connection(null), route)
+        compose.onNodeWithText("Search files and folders").assertIsDisplayed()
+        compose.onNodeWithText("Categories").assertIsDisplayed()
+        compose.onNodeWithText("Images").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Settings").performClick()
+        assertEquals(Routes.SETTINGS, route)
     }
 
     @Test fun browseDarkTheme() {
         setScreen(dark = true) { BrowseScreen(navigate = {}, openFile = { _, _ -> }) }
-        compose.onNodeWithText("Categorie").assertIsDisplayed()
+        compose.onNodeWithText("Categories").assertIsDisplayed()
     }
 
     @Test fun connectionFormValidatesAndSaves() {
@@ -72,10 +74,10 @@ class ScreensTest {
         setScreen { ConnectionEditScreen(connectionId = null, onBack = {}, onSaved = { saved = it }) }
         compose.onNodeWithText("SFTP").performClick()
         compose.onNode(hasSetTextAction() and hasText("Host")).performTextInput("vps.example.com")
-        compose.onNodeWithText("Salva").performClick()
-        compose.onNodeWithText("Inserisci il nome utente").assertIsDisplayed()
-        compose.onNode(hasSetTextAction() and hasText("Utente")).performScrollTo().performTextInput("mario")
-        compose.onNodeWithText("Salva").performClick()
+        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithText("Enter the username").assertIsDisplayed()
+        compose.onNode(hasSetTextAction() and hasText("Username")).performScrollTo().performTextInput("mario")
+        compose.onNodeWithText("Save").performClick()
         compose.waitUntil(5000) { saved != null }
         val s = saved!!
         assertEquals(Protocol.SFTP, s.protocol)
@@ -90,11 +92,29 @@ class ScreensTest {
         File(dir, "Foto").mkdirs()
         val appState = AppStateViewModel()
         setScreen {
-            FolderScreen(LocalFileProvider.ID, dir.absolutePath, appState, onBack = {}, navigate = {}, openFile = { _, _ -> }, shareFiles = {})
+            FolderScreen(LocalFileProvider.ID, dir.absolutePath, appState, FolderActions({}, {}, { _, _ -> }, {}, { _, _ -> }))
         }
         compose.waitUntil(5000) { compose.onAllNodesWithText("Relazione.pdf").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Foto").assertIsDisplayed()
         compose.onNodeWithText("Relazione.pdf").performTouchInput { longClick() }
-        compose.onNodeWithText("1 selezionati").assertIsDisplayed()
+        compose.onNodeWithText("1 selected").assertIsDisplayed()
+        // Rename is one tap away when a single item is selected.
+        compose.onNodeWithContentDescription("Rename").assertIsDisplayed()
+    }
+}
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [34], application = TestApp::class, qualifiers = "it-rIT-w411dp-h891dp-xxhdpi")
+class ItalianScreensTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun browseIsTranslated() {
+        val c = (compose.activity.application as ErvisioApp).container
+        compose.setContent {
+            CompositionLocalProvider(LocalContainer provides c) { ErvisioTheme { BrowseScreen(navigate = {}, openFile = { _, _ -> }) } }
+        }
+        compose.onNodeWithText("Cerca file e cartelle").assertIsDisplayed()
+        compose.onNodeWithText("Categorie").assertIsDisplayed()
+        compose.onNodeWithText("Immagini").assertIsDisplayed()
     }
 }

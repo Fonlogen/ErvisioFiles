@@ -85,6 +85,6 @@ class WebDavFileProviderTest {
 
     @Test fun unauthorizedIsReported() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(401))
-        try { provider().list("/dav"); fail() } catch (e: VfsException) { assertEquals("Autenticazione non riuscita", e.message) }
+        try { provider().list("/dav"); fail() } catch (e: VfsException) { assertEquals(VfsError.AUTH_FAILED, e.error) }
     }
 }

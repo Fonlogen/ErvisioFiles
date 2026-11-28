@@ -18,7 +18,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import it.ervisio.files.data.AccentMode
+import it.ervisio.files.data.DEFAULT_ACCENT
 import it.ervisio.files.data.ThemeMode
+import androidx.compose.runtime.remember
+import com.materialkolor.dynamicColorScheme
 
 // "Salvia" palette (seed #3B6939), used when dynamic color is unavailable or disabled.
 val SalviaLight: ColorScheme = lightColorScheme(
@@ -113,10 +117,24 @@ private val AppShapes = Shapes(
     extraLarge = RoundedCornerShape(28.dp),
 )
 
+/** Preset accent colors offered in Settings. The first one is the default "Salvia" palette. */
+val AccentPresets: List<Long> = listOf(
+    0xFF3B6939, // Salvia
+    0xFF2B5EA7, // Oceano
+    0xFF006A6A, // Turchese
+    0xFF6750A4, // Lavanda
+    0xFF8B4A62, // Rosa
+    0xFFB3261E, // Rosso
+    0xFF9A4600, // Arancio
+    0xFF7A5900, // Ambra
+    0xFF5D5F5F, // Grafite
+)
+
 @Composable
 fun ErvisioTheme(
     mode: ThemeMode = ThemeMode.SYSTEM,
-    dynamicColor: Boolean = false,
+    accentMode: AccentMode = AccentMode.PRESET,
+    accentColor: Long = DEFAULT_ACCENT,
     content: @Composable () -> Unit,
 ) {
     val dark = when (mode) {
@@ -126,10 +144,10 @@ fun ErvisioTheme(
     }
     val context = LocalContext.current
     val scheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+        accentMode == AccentMode.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        dark -> SalviaDark
-        else -> SalviaLight
+        accentColor == DEFAULT_ACCENT || accentMode == AccentMode.DYNAMIC -> if (dark) SalviaDark else SalviaLight
+        else -> remember(accentColor, dark) { dynamicColorScheme(seedColor = Color(accentColor.toInt()), isDark = dark, isAmoled = false) }
     }
     MaterialTheme(colorScheme = scheme, typography = AppTypography, shapes = AppShapes, content = content)
 }

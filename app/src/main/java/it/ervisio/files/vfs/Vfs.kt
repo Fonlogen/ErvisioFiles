@@ -17,7 +17,19 @@ data class VfsEntry(
     val extension: String get() = if (isDirectory) "" else name.substringAfterLast('.', "").lowercase()
 }
 
-class VfsException(message: String, cause: Throwable? = null) : Exception(message, cause)
+/** Error categories, translated by the UI. */
+enum class VfsError {
+    GENERIC, NOT_FOUND, PERMISSION_DENIED, AUTH_FAILED, UNKNOWN_HOST, TIMEOUT, CONNECTION_REFUSED,
+    ALREADY_EXISTS, HOST_KEY_CHANGED, TLS, SHARE_NOT_FOUND, NOT_A_SHARE, CONFLICT, NO_SPACE,
+    READ_ONLY, PASSWORD_REQUIRED, WRONG_PASSWORD, UNSUPPORTED_ARCHIVE, COPY_INTO_ITSELF, INVALID_NAME,
+}
+
+/** A file system error. [detail] is an optional untranslated detail (host name, server message…). */
+class VfsException(
+    val error: VfsError,
+    val detail: String? = null,
+    cause: Throwable? = null,
+) : Exception(detail?.let { "$error: $it" } ?: error.name, cause)
 
 /** Common abstraction over local storage, SFTP, SMB and WebDAV. */
 interface FileProvider : Closeable {
@@ -27,6 +39,8 @@ interface FileProvider : Closeable {
     /** The path shown as the top-level folder of this provider. */
     val rootPath: String
     val isRemote: Boolean
+    /** True for sources that cannot be modified (e.g. the inside of an archive). */
+    val readOnly: Boolean get() = false
 
     suspend fun list(path: String): List<VfsEntry>
     suspend fun stat(path: String): VfsEntry?

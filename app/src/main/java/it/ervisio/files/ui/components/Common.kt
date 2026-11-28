@@ -31,6 +31,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import it.ervisio.files.domain.Format
 import it.ervisio.files.domain.Operation
+import it.ervisio.files.domain.OperationType
+import it.ervisio.files.R
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 
 @Composable
 fun SectionHeader(text: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
@@ -76,9 +80,21 @@ fun StorageBar(used: Long, total: Long, modifier: Modifier = Modifier) {
     )
 }
 
+@Composable
+private fun opVerb(op: Operation): String = when (op.type) {
+    OperationType.COPY -> stringResource(R.string.op_copy)
+    OperationType.MOVE -> stringResource(R.string.op_move)
+    OperationType.DELETE -> stringResource(R.string.op_delete)
+    OperationType.EXTRACT -> stringResource(R.string.op_extract)
+    OperationType.COMPRESS -> stringResource(R.string.op_compress)
+    OperationType.DOWNLOAD -> stringResource(R.string.op_download)
+}
+
 /** Card showing a running or finished file operation (copy, move…). */
 @Composable
 fun OperationCard(op: Operation, onCancel: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    val verb = opVerb(op)
+    val subject = if (op.count > 1) pluralStringResource(R.plurals.items, op.count, op.count) else op.title
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -92,26 +108,26 @@ fun OperationCard(op: Operation, onCancel: () -> Unit, onDismiss: () -> Unit, mo
                 Column(Modifier.weight(1f)) {
                     Text(
                         when {
-                            op.error != null -> "${op.type.verb} non riuscita"
-                            op.cancelled -> "${op.type.verb} annullata"
-                            op.finished -> "${op.type.verb} completata"
-                            else -> op.title
+                            op.error != null -> stringResource(R.string.op_failed, verb)
+                            op.cancelled -> stringResource(R.string.op_cancelled, verb)
+                            op.finished -> stringResource(R.string.op_done, verb)
+                            else -> "$verb · $subject"
                         },
                         style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     val detail = when {
-                        op.error != null -> op.error
-                        op.finished -> op.title
-                        op.totalBytes > 0 -> "${(op.progress * 100).toInt()}% · ${Format.size(op.doneBytes)} di ${Format.size(op.totalBytes)}" +
+                        op.error != null -> errorText(op.failure)
+                        op.finished -> subject
+                        op.totalBytes > 0 -> stringResource(R.string.op_progress, (op.progress * 100).toInt(), Format.size(op.doneBytes), Format.size(op.totalBytes)) +
                             if (op.bytesPerSecond > 0) " · ${Format.size(op.bytesPerSecond)}/s" else ""
                         op.currentName.isNotEmpty() -> op.currentName
-                        else -> "Preparazione…"
+                        else -> stringResource(R.string.op_preparing)
                     }
                     Text(detail, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         color = if (op.error != null) MaterialTheme.colorScheme.inversePrimary else MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.8f))
                 }
-                if (op.finished) TextButton(onClick = onDismiss) { Text("OK", color = MaterialTheme.colorScheme.inversePrimary) }
-                else IconButton(onClick = onCancel) { Icon(Icons.Filled.Close, "Annulla operazione") }
+                if (op.finished) TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok), color = MaterialTheme.colorScheme.inversePrimary) }
+                else IconButton(onClick = onCancel) { Icon(Icons.Filled.Close, stringResource(R.string.cancel_operation)) }
             }
             if (!op.finished) {
                 Spacer(Modifier.height(6.dp))

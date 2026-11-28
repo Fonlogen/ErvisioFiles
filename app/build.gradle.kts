@@ -31,6 +31,8 @@ android {
         versionName = versionProps.getProperty("versionName")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
+        // Languages shipped by the app (default: English); drops other locales from libraries.
+        resourceConfigurations += listOf("en", "it", "es", "fr", "de", "pt")
     }
 
     signingConfigs {
@@ -128,6 +130,14 @@ dependencies {
     implementation("org.bouncycastle:bcpkix-jdk18on:1.80")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.slf4j:slf4j-nop:2.0.16")
+
+    // Archives: zip (with AES passwords), 7z/tar/gz/bz2/xz, rar via libarchive (native)
+    implementation("net.lingala.zip4j:zip4j:2.11.5")
+    implementation("org.apache.commons:commons-compress:1.27.1")
+    implementation("org.tukaani:xz:1.10")
+    implementation("me.zhanghai.android.libarchive:library:1.1.6")
+    // Accent color palettes
+    implementation("com.materialkolor:material-kolor:2.0.0")
 
     // Share on local network
     implementation("org.nanohttpd:nanohttpd:2.3.1")

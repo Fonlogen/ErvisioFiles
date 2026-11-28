@@ -28,3 +28,12 @@
 -keepclasseswithmembers class it.ervisio.files.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+# Archives: libarchive is called through JNI; commons-compress/zip4j have optional codecs.
+-keep class me.zhanghai.android.libarchive.** { *; }
+-keep class org.apache.commons.compress.archivers.sevenz.** { *; }
+-dontwarn org.apache.commons.compress.**
+-dontwarn org.brotli.dec.**
+-dontwarn com.github.luben.zstd.**
+-dontwarn org.objectweb.asm.**
+-dontwarn org.tukaani.xz.**
+-dontwarn net.lingala.zip4j.**

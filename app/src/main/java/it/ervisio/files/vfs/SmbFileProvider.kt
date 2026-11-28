@@ -59,7 +59,7 @@ class SmbFileProvider(
                 else AuthenticationContext(conn.username, conn.password.toCharArray(), conn.domain.ifBlank { null })
                 val s = cn.authenticate(auth)
                 val sh = s.connectShare(conn.share) as? DiskShare
-                    ?: throw VfsException("\"${conn.share}\" non è una cartella condivisa")
+                    ?: throw VfsException(VfsError.NOT_A_SHARE, conn.share)
                 client = c; connection = cn; session = s; share = sh
                 sh
             } catch (e: VfsException) {
@@ -67,21 +67,23 @@ class SmbFileProvider(
                 throw e
             } catch (e: Exception) {
                 runCatching { c.close() }
-                throw VfsException(friendly(e), e)
+                throw friendly(e)
             }
         }
     }
 
-    private fun friendly(e: Exception): String = when {
-        e is SMBApiException && e.status == NtStatus.STATUS_LOGON_FAILURE -> "Autenticazione non riuscita"
-        e is SMBApiException && e.status == NtStatus.STATUS_ACCESS_DENIED -> "Accesso negato"
-        e is SMBApiException && e.status == NtStatus.STATUS_BAD_NETWORK_NAME -> "Condivisione \"${conn.share}\" non trovata"
-        e is SMBApiException && (e.status == NtStatus.STATUS_OBJECT_NAME_NOT_FOUND || e.status == NtStatus.STATUS_OBJECT_PATH_NOT_FOUND) -> "File non trovato"
-        e is SMBApiException && e.status == NtStatus.STATUS_OBJECT_NAME_COLLISION -> "Esiste già un elemento con questo nome"
-        e is java.net.UnknownHostException -> "Host sconosciuto: ${conn.host}"
-        e is java.net.SocketTimeoutException -> "Timeout di connessione"
-        e is java.net.ConnectException -> "Connessione rifiutata"
-        else -> e.message ?: e.javaClass.simpleName
+    private fun friendly(e: Exception): VfsException = when {
+        e is VfsException -> e
+        e is SMBApiException && e.status == NtStatus.STATUS_LOGON_FAILURE -> VfsException(VfsError.AUTH_FAILED, null, e)
+        e is SMBApiException && e.status == NtStatus.STATUS_ACCESS_DENIED -> VfsException(VfsError.PERMISSION_DENIED, null, e)
+        e is SMBApiException && e.status == NtStatus.STATUS_BAD_NETWORK_NAME -> VfsException(VfsError.SHARE_NOT_FOUND, conn.share, e)
+        e is SMBApiException && (e.status == NtStatus.STATUS_OBJECT_NAME_NOT_FOUND || e.status == NtStatus.STATUS_OBJECT_PATH_NOT_FOUND) -> VfsException(VfsError.NOT_FOUND, null, e)
+        e is SMBApiException && e.status == NtStatus.STATUS_OBJECT_NAME_COLLISION -> VfsException(VfsError.ALREADY_EXISTS, null, e)
+        e is SMBApiException && e.status == NtStatus.STATUS_DISK_FULL -> VfsException(VfsError.NO_SPACE, null, e)
+        e is java.net.UnknownHostException -> VfsException(VfsError.UNKNOWN_HOST, conn.host, e)
+        e is java.net.SocketTimeoutException -> VfsException(VfsError.TIMEOUT, null, e)
+        e is java.net.ConnectException -> VfsException(VfsError.CONNECTION_REFUSED, null, e)
+        else -> VfsException(VfsError.GENERIC, e.message ?: e.javaClass.simpleName, e)
     }
 
     private suspend fun <T> io(block: (DiskShare) -> T): T {
@@ -92,10 +94,10 @@ class SmbFileProvider(
             } catch (e: VfsException) {
                 throw e
             } catch (e: SMBApiException) {
-                throw VfsException(friendly(e), e)
+                throw friendly(e)
             } catch (e: Exception) {
                 closeQuietly()
-                throw VfsException(friendly(e), e)
+                throw friendly(e)
             }
         }
     }
@@ -164,7 +166,7 @@ class SmbFileProvider(
 
     override suspend fun mkdir(path: String) = io { d ->
         val sp = smbPath(path)
-        if (d.folderExists(sp) || d.fileExists(sp)) throw VfsException("Esiste già un elemento con questo nome")
+        if (d.folderExists(sp) || d.fileExists(sp)) throw VfsException(VfsError.ALREADY_EXISTS, VPath.name(path))
         d.mkdir(sp)
     }
 

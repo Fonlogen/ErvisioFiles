@@ -17,9 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-enum class Category(val label: String) {
-    DOWNLOADS("Download"), IMAGES("Immagini"), VIDEOS("Video"), AUDIO("Audio"), DOCUMENTS("Documenti"), APPS("App")
-}
+enum class Category { DOWNLOADS, IMAGES, VIDEOS, AUDIO, DOCUMENTS, APPS }
 
 data class StorageVolumeInfo(
     val name: String,
@@ -55,7 +53,7 @@ class MediaRepository(private val context: Context) {
             if (dir == null || !dir.exists()) continue
             val stat = runCatching { StatFs(dir.absolutePath) }.getOrNull() ?: continue
             result += StorageVolumeInfo(
-                name = if (v.isPrimary) "Memoria interna" else v.getDescription(context) ?: "Scheda SD",
+                name = if (v.isPrimary) "" else v.getDescription(context) ?: "SD",
                 path = dir.absolutePath,
                 total = stat.totalBytes,
                 free = stat.availableBytes,
@@ -65,7 +63,7 @@ class MediaRepository(private val context: Context) {
         if (result.isEmpty()) {
             val root = primaryRoot()
             val stat = StatFs(root.absolutePath)
-            result += StorageVolumeInfo("Memoria interna", root.absolutePath, stat.totalBytes, stat.availableBytes, false)
+            result += StorageVolumeInfo("", root.absolutePath, stat.totalBytes, stat.availableBytes, false)
         }
         return result
     }

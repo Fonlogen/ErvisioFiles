@@ -13,7 +13,7 @@ import java.io.OutputStream
  */
 class LocalFileProvider(
     override val id: String = ID,
-    override val displayName: String = "Memoria interna",
+    override val displayName: String = "Internal storage",
     override val rootPath: String,
 ) : FileProvider {
     override val isRemote = false
@@ -31,8 +31,8 @@ class LocalFileProvider(
 
     override suspend fun list(path: String): List<VfsEntry> = withContext(Dispatchers.IO) {
         val dir = localFile(path)
-        if (!dir.isDirectory) throw VfsException("Cartella non trovata: $path")
-        val files = dir.listFiles() ?: throw VfsException("Accesso negato: $path")
+        if (!dir.isDirectory) throw VfsException(VfsError.NOT_FOUND, path)
+        val files = dir.listFiles() ?: throw VfsException(VfsError.PERMISSION_DENIED, path)
         files.map { it.toEntry() }
     }
 
@@ -53,20 +53,20 @@ class LocalFileProvider(
 
     override suspend fun mkdir(path: String) = withContext(Dispatchers.IO) {
         val f = localFile(path)
-        if (f.exists()) throw VfsException("Esiste già un elemento con questo nome")
-        if (!f.mkdirs()) throw VfsException("Impossibile creare la cartella")
+        if (f.exists()) throw VfsException(VfsError.ALREADY_EXISTS, f.name)
+        if (!f.mkdirs()) throw VfsException(VfsError.PERMISSION_DENIED, f.name)
     }
 
     override suspend fun delete(path: String) = withContext(Dispatchers.IO) {
         val f = localFile(path)
         if (!f.exists()) return@withContext
-        if (!f.deleteRecursively()) throw VfsException("Impossibile eliminare ${f.name}")
+        if (!f.deleteRecursively()) throw VfsException(VfsError.PERMISSION_DENIED, f.name)
     }
 
     override suspend fun rename(from: String, to: String) = withContext(Dispatchers.IO) {
         val src = localFile(from)
         val dst = localFile(to)
-        if (dst.exists()) throw VfsException("Esiste già un elemento con questo nome")
+        if (dst.exists()) throw VfsException(VfsError.ALREADY_EXISTS, dst.name)
         dst.parentFile?.mkdirs()
         if (!src.renameTo(dst)) {
             // Cross-volume move: copy then delete.

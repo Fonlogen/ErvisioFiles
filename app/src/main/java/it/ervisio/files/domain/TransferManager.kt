@@ -4,6 +4,10 @@ import it.ervisio.files.data.ProviderRegistry
 import it.ervisio.files.vfs.FileProvider
 import it.ervisio.files.vfs.VPath
 import it.ervisio.files.vfs.VfsEntry
+import it.ervisio.files.vfs.archive.ArchiveFormat
+import it.ervisio.files.vfs.archive.ArchiveWriter
+import it.ervisio.files.vfs.VfsError
+import it.ervisio.files.vfs.VfsException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,14 +32,15 @@ import kotlin.coroutines.coroutineContext
 /** A source-qualified path. */
 data class Location(val sourceId: String, val path: String)
 
-enum class OperationType(val verb: String) {
-    COPY("Copia"), MOVE("Spostamento"), DELETE("Eliminazione"), EXTRACT("Estrazione"), COMPRESS("Compressione"), DOWNLOAD("Download")
-}
+enum class OperationType { COPY, MOVE, DELETE, EXTRACT, COMPRESS, DOWNLOAD }
 
 data class Operation(
     val id: Long,
     val type: OperationType,
+    /** Name of the (first) item involved. */
     val title: String,
+    /** Number of top-level items the operation was started with. */
+    val count: Int = 1,
     val totalBytes: Long = 0,
     val doneBytes: Long = 0,
     val totalItems: Int = 0,
@@ -44,6 +49,8 @@ data class Operation(
     val bytesPerSecond: Long = 0,
     val finished: Boolean = false,
     val error: String? = null,
+    /** Structured failure, translated by the UI. */
+    val failure: VfsException? = null,
     val cancelled: Boolean = false,
 ) {
     val progress: Float get() = when {
@@ -59,6 +66,7 @@ enum class ConflictPolicy { RENAME, OVERWRITE, SKIP }
 class TransferManager(
     private val registry: ProviderRegistry,
     private val scope: CoroutineScope,
+    private val tempDir: java.io.File = java.io.File(System.getProperty("java.io.tmpdir") ?: "/tmp"),
 ) {
     private val ids = AtomicLong(1)
     private val _operations = MutableStateFlow<List<Operation>>(emptyList())
@@ -84,9 +92,9 @@ class TransferManager(
         jobs[id]?.cancel()
     }
 
-    private fun start(type: OperationType, title: String, block: suspend (Long) -> Unit): Long {
+    private fun start(type: OperationType, title: String, count: Int = 1, block: suspend (Long) -> Unit): Long {
         val id = ids.getAndIncrement()
-        _operations.update { it + Operation(id, type, title) }
+        _operations.update { it + Operation(id, type, title, count) }
         val job = scope.launch(Dispatchers.IO) {
             try {
                 block(id)
@@ -94,7 +102,7 @@ class TransferManager(
             } catch (e: CancellationException) {
                 update(id) { it.copy(finished = true, cancelled = true) }
             } catch (e: Exception) {
-                update(id) { it.copy(finished = true, error = e.message ?: e.javaClass.simpleName) }
+                update(id) { it.copy(finished = true, error = e.message ?: e.javaClass.simpleName, failure = e as? VfsException ?: VfsException(VfsError.GENERIC, e.message ?: e.javaClass.simpleName, e)) }
             } finally {
                 jobs.remove(id)
                 _operations.value.firstOrNull { it.id == id }?.let { _completed.tryEmit(it) }
@@ -117,12 +125,11 @@ class TransferManager(
 
     fun copy(sources: List<Location>, dest: Location, move: Boolean, policy: ConflictPolicy = ConflictPolicy.RENAME): Long {
         val type = if (move) OperationType.MOVE else OperationType.COPY
-        val title = "${type.verb} di ${sources.size} ${if (sources.size == 1) "elemento" else "elementi"}"
-        return start(type, title) { id ->
+        return start(type, VPath.name(sources.firstOrNull()?.path ?: ""), sources.size) { id ->
             val dst = registry.get(dest.sourceId)
             val entries = sources.map { loc ->
                 val p = registry.get(loc.sourceId)
-                Triple(loc, p, p.stat(loc.path) ?: throw it.ervisio.files.vfs.VfsException("File non trovato: ${VPath.name(loc.path)}"))
+                Triple(loc, p, p.stat(loc.path) ?: throw it.ervisio.files.vfs.VfsException(it.ervisio.files.vfs.VfsError.NOT_FOUND, VPath.name(loc.path)))
             }
             var totalBytes = 0L
             var totalItems = 0
@@ -135,7 +142,7 @@ class TransferManager(
             for ((loc, src, entry) in entries) {
                 coroutineContext.ensureActive()
                 if (VPath.isWithin(dest.path, loc.path) && loc.sourceId == dest.sourceId && entry.isDirectory) {
-                    throw it.ervisio.files.vfs.VfsException("Impossibile copiare una cartella dentro sé stessa")
+                    throw it.ervisio.files.vfs.VfsException(it.ervisio.files.vfs.VfsError.COPY_INTO_ITSELF)
                 }
                 var name = entry.name
                 if (name in existing) {
@@ -175,8 +182,7 @@ class TransferManager(
     }
 
     fun delete(items: List<Location>): Long {
-        val title = "Eliminazione di ${items.size} ${if (items.size == 1) "elemento" else "elementi"}"
-        return start(OperationType.DELETE, title) { id ->
+        return start(OperationType.DELETE, VPath.name(items.firstOrNull()?.path ?: ""), items.size) { id ->
             update(id) { it.copy(totalItems = items.size) }
             for (loc in items) {
                 coroutineContext.ensureActive()
@@ -187,18 +193,29 @@ class TransferManager(
         }
     }
 
-    fun extract(zip: Location, destFolder: Location): Long =
-        start(OperationType.EXTRACT, "Estrazione di ${VPath.name(zip.path)}") { id ->
-            val src = registry.get(zip.sourceId)
+    /** Extracts a whole archive into [destFolder] (created if needed). */
+    fun extract(archive: Location, destFolder: Location, password: String? = null): Long =
+        start(OperationType.EXTRACT, VPath.name(archive.path)) { id ->
+            val arcId = registry.openArchive(archive.sourceId, archive.path, password)
+            val src = registry.get(arcId)
             val dst = registry.get(destFolder.sourceId)
-            Archives.unzip(src, zip.path, dst, destFolder.path) { n -> update(id) { it.copy(currentName = n, doneItems = it.doneItems + 1) } }
+            val root = src.list("/")
+            var bytes = 0L; var count = 0
+            for (e in root) { val (b, n) = measure(src, e); bytes += b; count += n }
+            update(id) { it.copy(totalBytes = bytes, totalItems = count) }
+            if (dst.stat(destFolder.path) == null) dst.mkdir(destFolder.path)
+            val meter = Meter { done, speed -> update(id) { it.copy(doneBytes = done, bytesPerSecond = speed) } }
+            for (e in root) copyTree(id, src, e, dst, VPath.join(destFolder.path, e.name), meter)
         }
 
-    fun compress(items: List<Location>, zip: Location): Long =
-        start(OperationType.COMPRESS, "Compressione in ${VPath.name(zip.path)}") { id ->
+    /** Creates an archive of [items] at [target]. */
+    fun compress(items: List<Location>, target: Location, format: ArchiveFormat = ArchiveFormat.ZIP, password: String? = null): Long =
+        start(OperationType.COMPRESS, VPath.name(target.path), items.size) { id ->
             val src = registry.get(items.first().sourceId)
-            val dst = registry.get(zip.sourceId)
-            Archives.zip(src, items.map { it.path }, dst, zip.path) { n -> update(id) { it.copy(currentName = n, doneItems = it.doneItems + 1) } }
+            val dst = registry.get(target.sourceId)
+            ArchiveWriter.create(src, items.map { it.path }, dst, target.path, format, password, tempDir) { n ->
+                update(id) { it.copy(currentName = n, doneItems = it.doneItems + 1) }
+            }
         }
 
     /** Copies a single remote file to a local file, reporting progress; used to open remote files. */

@@ -1,6 +1,10 @@
 package it.ervisio.files
 
 import android.app.Application
+import coil.ImageLoader
+import coil.ImageLoaderFactory
+import coil.decode.VideoFrameDecoder
+import it.ervisio.files.ui.thumbs.RemoteThumbFetcher
 import android.os.Environment
 import it.ervisio.files.data.ConnectionRepository
 import it.ervisio.files.data.KeystoreSecretBox
@@ -29,13 +33,21 @@ class AppContainer(app: Application, secretBox: SecretBox = KeystoreSecretBox())
         cacheDir = app.cacheDir,
         scope = scope,
     )
-    val transfers = TransferManager(registry, scope)
+    val transfers = TransferManager(registry, scope, File(app.cacheDir, "tmp"))
     val openCacheDir = File(app.cacheDir, "open")
 }
 
-open class ErvisioApp : Application() {
+open class ErvisioApp : Application(), ImageLoaderFactory {
     lateinit var container: AppContainer
         private set
+
+    override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
+        .components {
+            add(VideoFrameDecoder.Factory())
+            add(RemoteThumbFetcher.Factory(container.registry, java.io.File(cacheDir, "thumbs")))
+        }
+        .crossfade(true)
+        .build()
 
     /** Overridden in tests, where the Android Keystore is not available. */
     protected open fun createSecretBox(): SecretBox = KeystoreSecretBox()

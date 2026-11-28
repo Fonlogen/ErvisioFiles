@@ -1,5 +1,8 @@
 package it.ervisio.files.ui.screens
 
+import it.ervisio.files.R
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import android.app.Application
 import android.net.Uri
 import android.os.Environment
@@ -78,7 +81,8 @@ class ShareViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var received by mutableStateOf<List<File>>(emptyList())
         private set
-    var error by mutableStateOf<String?>(null)
+    var error by mutableStateOf<Int?>(null)
+    var errorDetail by mutableStateOf<String?>(null)
     private val stagingDir = File(app.cacheDir, "lanshare")
     val receiveDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Ervisio Files")
 
@@ -120,13 +124,13 @@ class ShareViewModel(app: Application) : AndroidViewModel(app) {
             server = s
             val ip = LanShareServer.localIpAddress()
             if (ip == null) {
-                error = "Connettiti a una rete Wi-Fi per condividere"
+                error = R.string.share_need_wifi
                 s.stop(); server = null
             } else {
-                url = s.url(ip); error = null
+                url = s.url(ip); error = null; errorDetail = null
             }
         } catch (e: Exception) {
-            error = e.message ?: "Impossibile avviare la condivisione"
+            error = R.string.share_start_failed; errorDetail = e.message
         }
     }
 
@@ -159,7 +163,7 @@ fun ShareScreen(appState: AppStateViewModel) {
         }
     }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("Condividi") }) }) { inner ->
+    Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.tab_share)) }) }) { inner ->
         LazyColumn(
             Modifier.fillMaxSize().padding(inner),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
@@ -171,9 +175,9 @@ fun ShareScreen(appState: AppStateViewModel) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             TonalIcon(Icons.Outlined.Wifi)
                             Column(Modifier.weight(1f)) {
-                                Text("Condividi via Wi-Fi", style = MaterialTheme.typography.titleMedium)
+                                Text(stringResource(R.string.share_wifi), style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    "Invia e ricevi file con qualsiasi dispositivo sulla stessa rete, da browser. Nessuna app richiesta.",
+                                    stringResource(R.string.share_wifi_desc),
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
@@ -181,23 +185,23 @@ fun ShareScreen(appState: AppStateViewModel) {
                         val url = vm.url
                         if (url != null) {
                             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { QrCode(url) }
-                            Text("Inquadra il codice o apri:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.share_scan), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(url, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace), color = MaterialTheme.colorScheme.primary)
-                            Text("I file ricevuti vengono salvati in Download/Ervisio Files", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            OutlinedButton(onClick = vm::stop, modifier = Modifier.fillMaxWidth()) { Text("Interrompi condivisione") }
+                            Text(stringResource(R.string.share_received_in), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            OutlinedButton(onClick = vm::stop, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.share_stop)) }
                         } else {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = { picker.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f)) { Text("Scegli file") }
-                                Button(onClick = vm::start, modifier = Modifier.weight(1f)) { Text(if (vm.files.isEmpty()) "Ricevi file" else "Avvia") }
+                                OutlinedButton(onClick = { picker.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.choose_files)) }
+                                Button(onClick = vm::start, modifier = Modifier.weight(1f)) { Text(stringResource(if (vm.files.isEmpty()) R.string.receive_files else R.string.start)) }
                             }
                         }
-                        vm.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+                        vm.error?.let { Text(stringResource(it) + (vm.errorDetail?.let { d -> ": $d" } ?: ""), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
                     }
                 }
             }
             if (vm.files.isNotEmpty()) {
-                item { SectionHeader("File da inviare (${vm.files.size})", action = {
-                    if (vm.url != null) FilledTonalButton(onClick = { picker.launch(arrayOf("*/*")) }) { Text("Aggiungi") }
+                item { SectionHeader(stringResource(R.string.files_to_send, vm.files.size), action = {
+                    if (vm.url != null) FilledTonalButton(onClick = { picker.launch(arrayOf("*/*")) }) { Text(stringResource(R.string.add)) }
                 }) }
                 items(vm.files, key = { it.absolutePath }) { f ->
                     Row(
@@ -208,17 +212,17 @@ fun ShareScreen(appState: AppStateViewModel) {
                             Text(f.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
                             Text(Format.size(f.length()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        IconButton(onClick = { vm.remove(f) }) { Icon(Icons.Outlined.Close, "Rimuovi ${f.name}") }
+                        IconButton(onClick = { vm.remove(f) }) { Icon(Icons.Outlined.Close, stringResource(R.string.remove_item, f.name)) }
                     }
                 }
                 item {
                     OutlinedButton(onClick = { FileOpener.share(activity, vm.files) }, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Outlined.Share, null, Modifier.size(18.dp)); Text("  Invia con altre app (Quick Share, email…)")
+                        Icon(Icons.Outlined.Share, null, Modifier.size(18.dp)); Text("  " + stringResource(R.string.send_other_apps))
                     }
                 }
             }
             if (vm.received.isNotEmpty()) {
-                item { SectionHeader("Ricevuti") }
+                item { SectionHeader(stringResource(R.string.received)) }
                 items(vm.received, key = { "r" + it.absolutePath }) { f ->
                     Text("${f.name} · ${Format.size(f.length())}", modifier = Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.bodyMedium)
                 }
@@ -230,8 +234,9 @@ fun ShareScreen(appState: AppStateViewModel) {
 @Composable
 fun QrCode(text: String, size: androidx.compose.ui.unit.Dp = 220.dp) {
     val matrix = remember(text) { Qr.matrix(text, 256) }
+    val desc = stringResource(R.string.qr_for, text)
     Box(Modifier.size(size).clip(RoundedCornerShape(20.dp)).background(Color.White).padding(12.dp)) {
-        Canvas(Modifier.fillMaxSize().semantics { contentDescription = "Codice QR per $text" }) {
+        Canvas(Modifier.fillMaxSize().semantics { contentDescription = desc }) {
             val n = matrix.size
             val cell = this.size.width / n
             for (y in 0 until n) for (x in 0 until n) if (matrix[y][x]) {

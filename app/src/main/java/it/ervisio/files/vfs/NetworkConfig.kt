@@ -45,13 +45,15 @@ data class NetworkConnection(
             Protocol.WEBDAV -> "${if (useTls) "https" else "http"}://$host${if (port != (if (useTls) 443 else 80)) ":$port" else ""}${VPath.normalize(path)}"
         }
 
-    fun validate(): String? = when {
-        name.isBlank() -> "Inserisci un nome"
-        host.isBlank() -> "Inserisci l'host"
-        host.contains("/") || host.contains(" ") -> "Host non valido"
-        port !in 1..65535 -> "Porta non valida"
-        protocol == Protocol.SMB && share.isBlank() -> "Inserisci il nome della condivisione"
-        protocol == Protocol.SFTP && username.isBlank() -> "Inserisci il nome utente"
+    enum class Invalid { NAME, HOST, HOST_FORMAT, PORT, SHARE, USERNAME }
+
+    fun validate(): Invalid? = when {
+        name.isBlank() -> Invalid.NAME
+        host.isBlank() -> Invalid.HOST
+        host.contains("/") || host.contains(" ") -> Invalid.HOST_FORMAT
+        port !in 1..65535 -> Invalid.PORT
+        protocol == Protocol.SMB && share.isBlank() -> Invalid.SHARE
+        protocol == Protocol.SFTP && username.isBlank() -> Invalid.USERNAME
         else -> null
     }
 

@@ -77,32 +77,32 @@ class WebDavFileProvider(
         try {
             client.newCall(request).execute()
         } catch (e: java.net.UnknownHostException) {
-            throw VfsException("Host sconosciuto: ${conn.host}", e)
+            throw VfsException(VfsError.UNKNOWN_HOST, conn.host, e)
         } catch (e: java.net.SocketTimeoutException) {
-            throw VfsException("Timeout di connessione", e)
+            throw VfsException(VfsError.TIMEOUT, null, e)
         } catch (e: java.net.ConnectException) {
-            throw VfsException("Connessione rifiutata", e)
+            throw VfsException(VfsError.CONNECTION_REFUSED, null, e)
         } catch (e: javax.net.ssl.SSLException) {
-            throw VfsException("Errore TLS: certificato non valido o non attendibile", e)
+            throw VfsException(VfsError.TLS, e.message, e)
         } catch (e: java.io.IOException) {
-            throw VfsException(e.message ?: "Errore di rete", e)
+            throw VfsException(VfsError.GENERIC, e.message ?: "I/O", e)
         }
     }
 
     private fun check(r: Response, what: String) {
         if (r.isSuccessful) return
-        val msg = when (r.code) {
-            401 -> "Autenticazione non riuscita"
-            403 -> "Permesso negato"
-            404 -> "File non trovato"
-            405 -> if (what == "mkdir") "Esiste già un elemento con questo nome" else "Operazione non consentita"
-            409 -> "Conflitto: cartella superiore mancante"
-            412 -> "Esiste già un elemento con questo nome"
-            507 -> "Spazio esaurito sul server"
-            else -> "Errore WebDAV ${r.code}"
+        val err = when (r.code) {
+            401 -> VfsError.AUTH_FAILED
+            403 -> VfsError.PERMISSION_DENIED
+            404 -> VfsError.NOT_FOUND
+            405 -> if (what == "mkdir") VfsError.ALREADY_EXISTS else VfsError.PERMISSION_DENIED
+            409 -> VfsError.CONFLICT
+            412 -> VfsError.ALREADY_EXISTS
+            507 -> VfsError.NO_SPACE
+            else -> VfsError.GENERIC
         }
         r.close()
-        throw VfsException(msg)
+        throw VfsException(err, if (err == VfsError.GENERIC) "HTTP ${r.code}" else null)
     }
 
     private val propfindBody = """<?xml version="1.0" encoding="utf-8"?>
@@ -122,7 +122,7 @@ class WebDavFileProvider(
 
     override suspend fun list(path: String): List<VfsEntry> {
         val self = VPath.normalize(path)
-        val all = propfind(self, 1) ?: throw VfsException("Cartella non trovata")
+        val all = propfind(self, 1) ?: throw VfsException(VfsError.NOT_FOUND, path)
         return all.filter { it.path != self }
     }
 
@@ -134,7 +134,7 @@ class WebDavFileProvider(
     override suspend fun openRead(path: String): InputStream {
         val r = execute(Request.Builder().url(urlFor(path)).auth().get().build())
         check(r, "read")
-        val body = r.body ?: run { r.close(); throw VfsException("Risposta vuota") }
+        val body = r.body ?: run { r.close(); throw VfsException(VfsError.GENERIC, "empty response") }
         return object : FilterInputStream(body.byteStream()) {
             override fun close() {
                 runCatching { super.close() }
@@ -160,7 +160,7 @@ class WebDavFileProvider(
                     val r = try {
                         client.newCall(req).execute()
                     } catch (e: java.io.IOException) {
-                        throw VfsException(e.message ?: "Caricamento non riuscito", e)
+                        throw VfsException(VfsError.GENERIC, e.message ?: "upload", e)
                     }
                     check(r, "write")
                     r.close()

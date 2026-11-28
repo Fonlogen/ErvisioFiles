@@ -71,22 +71,22 @@ class SftpFileProvider(
                 s
             } catch (e: Exception) {
                 runCatching { c.disconnect() }
-                throw VfsException(friendly(e), e)
+                throw friendly(e)
             }
         }
     }
 
-    private fun friendly(e: Exception): String {
+    private fun friendly(e: Exception): VfsException {
         val msg = e.message ?: e.javaClass.simpleName
-        return when {
-            e is net.schmizz.sshj.transport.TransportException && msg.contains("HostKey", true) ->
-                "La chiave dell'host è cambiata: possibile attacco man-in-the-middle"
-            e is net.schmizz.sshj.userauth.UserAuthException -> "Autenticazione non riuscita"
-            e is java.net.UnknownHostException -> "Host sconosciuto: ${conn.host}"
-            e is java.net.SocketTimeoutException -> "Timeout di connessione"
-            e is java.net.ConnectException -> "Connessione rifiutata"
-            else -> msg
+        val err = when {
+            e is net.schmizz.sshj.transport.TransportException && msg.contains("HostKey", true) -> VfsError.HOST_KEY_CHANGED
+            e is net.schmizz.sshj.userauth.UserAuthException -> VfsError.AUTH_FAILED
+            e is java.net.UnknownHostException -> VfsError.UNKNOWN_HOST
+            e is java.net.SocketTimeoutException -> VfsError.TIMEOUT
+            e is java.net.ConnectException -> VfsError.CONNECTION_REFUSED
+            else -> VfsError.GENERIC
         }
+        return VfsException(err, if (err == VfsError.UNKNOWN_HOST) conn.host else if (err == VfsError.GENERIC) msg else null, e)
     }
 
     private suspend fun <T> io(block: (SFTPClient) -> T): T {
@@ -95,16 +95,14 @@ class SftpFileProvider(
             try {
                 block(c)
             } catch (e: SFTPException) {
-                throw VfsException(
-                    when (e.statusCode) {
-                        Response.StatusCode.NO_SUCH_FILE -> "File non trovato"
-                        Response.StatusCode.PERMISSION_DENIED -> "Permesso negato"
-                        else -> e.message ?: "Errore SFTP"
-                    }, e
-                )
+                throw when (e.statusCode) {
+                    Response.StatusCode.NO_SUCH_FILE -> VfsException(VfsError.NOT_FOUND, null, e)
+                    Response.StatusCode.PERMISSION_DENIED -> VfsException(VfsError.PERMISSION_DENIED, null, e)
+                    else -> VfsException(VfsError.GENERIC, e.message ?: "SFTP", e)
+                }
             } catch (e: java.io.IOException) {
                 closeQuietly()
-                throw VfsException(friendly(e), e)
+                throw friendly(e)
             }
         }
     }

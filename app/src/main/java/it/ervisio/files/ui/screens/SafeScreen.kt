@@ -1,5 +1,8 @@
 package it.ervisio.files.ui.screens
 
+import it.ervisio.files.R
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -46,19 +49,14 @@ import kotlinx.coroutines.launch
 /** PIN-protected private folder stored inside the app's private storage. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SafeScreen(
-    appState: AppStateViewModel,
-    onBack: () -> Unit,
-    navigate: (String) -> Unit,
-    openFile: (String, VfsEntry) -> Unit,
-    shareFiles: (List<Location>) -> Unit,
-) {
+fun SafeScreen(appState: AppStateViewModel, actions: FolderActions) {
+    val onBack = actions.onBack
     val c = LocalContainer.current
     var unlocked by rememberSaveable { mutableStateOf(false) }
     var hasPin by remember { mutableStateOf<Boolean?>(null) }
     var pin by remember { mutableStateOf("") }
     var firstPin by remember { mutableStateOf<String?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<Int?>(null) }
     var attempts by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
@@ -66,18 +64,18 @@ fun SafeScreen(
     LaunchedEffect(Unit) { hasPin = c.settings.hasPin() }
 
     if (unlocked) {
-        FolderScreen(ProviderRegistry.SAFE_ID, c.registry.safe.rootPath, appState, onBack, navigate, openFile, shareFiles)
+        FolderScreen(ProviderRegistry.SAFE_ID, c.registry.safe.rootPath, appState, actions)
         return
     }
     val setup = hasPin == false
     val title = when {
         hasPin == null -> ""
-        setup && firstPin == null -> "Crea un PIN di 4-8 cifre"
-        setup -> "Conferma il PIN"
-        else -> "Inserisci il PIN"
+        setup && firstPin == null -> stringResource(R.string.pin_create)
+        setup -> stringResource(R.string.pin_confirm)
+        else -> stringResource(R.string.pin_enter)
     }
     Scaffold(topBar = {
-        TopAppBar(title = { Text("Cartella protetta") }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Indietro") } })
+        TopAppBar(title = { Text(stringResource(R.string.safe_folder)) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) } })
     }) { inner ->
         Column(
             Modifier.fillMaxSize().padding(inner).padding(32.dp),
@@ -89,14 +87,14 @@ fun SafeScreen(
             Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
             Spacer(Modifier.height(8.dp))
             Text(
-                "I file nella Cartella protetta sono visibili solo in questa app e non compaiono nelle altre app o nella galleria.",
+                stringResource(R.string.safe_desc),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(24.dp))
             OutlinedTextField(
                 value = pin, onValueChange = { pin = it.filter(Char::isDigit).take(8); error = null },
                 label = { Text("PIN") }, singleLine = true, isError = error != null,
-                supportingText = error?.let { { Text(it) } },
+                supportingText = error?.let { { Text(stringResource(it)) } },
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 modifier = Modifier.focusRequester(focus),
@@ -107,12 +105,12 @@ fun SafeScreen(
                 scope.launch {
                     when {
                         setup && firstPin == null -> { firstPin = pin; pin = "" }
-                        setup -> if (pin == firstPin) { c.settings.setPin(pin); unlocked = true } else { error = "I PIN non corrispondono"; firstPin = null; pin = "" }
+                        setup -> if (pin == firstPin) { c.settings.setPin(pin); unlocked = true } else { error = R.string.pin_mismatch; firstPin = null; pin = "" }
                         c.settings.checkPin(pin) -> unlocked = true
-                        else -> { attempts++; error = "PIN errato" + if (attempts >= 3) " ($attempts tentativi)" else ""; pin = "" }
+                        else -> { attempts++; error = R.string.pin_wrong; pin = "" }
                     }
                 }
-            }) { Text(if (setup && firstPin == null) "Avanti" else "Sblocca") }
+            }) { Text(stringResource(if (setup && firstPin == null) R.string.next else R.string.unlock)) }
         }
     }
 }

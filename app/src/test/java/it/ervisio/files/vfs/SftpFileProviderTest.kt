@@ -76,7 +76,7 @@ class SftpFileProviderTest {
             p.list("/")
             fail("expected failure")
         } catch (e: VfsException) {
-            assertEquals("Autenticazione non riuscita", e.message)
+            assertEquals(VfsError.AUTH_FAILED, e.error)
         } finally { p.close() }
     }
 

@@ -61,6 +61,9 @@ import it.ervisio.files.domain.StorageVolumeInfo
 import it.ervisio.files.ui.LocalContainer
 import it.ervisio.files.ui.Routes
 import it.ervisio.files.ui.components.FileThumb
+import it.ervisio.files.ui.components.thumbModel
+import it.ervisio.files.R
+import androidx.compose.ui.res.stringResource
 import it.ervisio.files.ui.components.SectionHeader
 import it.ervisio.files.ui.components.StorageBar
 import it.ervisio.files.vfs.LocalFileProvider
@@ -68,6 +71,15 @@ import it.ervisio.files.vfs.VfsEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+
+fun Category.labelRes() = when (this) {
+    Category.DOWNLOADS -> R.string.cat_downloads
+    Category.IMAGES -> R.string.cat_images
+    Category.VIDEOS -> R.string.cat_videos
+    Category.AUDIO -> R.string.cat_audio
+    Category.DOCUMENTS -> R.string.cat_documents
+    Category.APPS -> R.string.cat_apps
+}
 
 fun Category.icon(): ImageVector = when (this) {
     Category.DOWNLOADS -> Icons.Outlined.Download
@@ -85,37 +97,28 @@ fun BrowseScreen(navigate: (String) -> Unit, openFile: (String, VfsEntry) -> Uni
     var volumes by remember { mutableStateOf<List<StorageVolumeInfo>>(emptyList()) }
     var recent by remember { mutableStateOf<List<VfsEntry>>(emptyList()) }
     val catInfo = remember { mutableStateMapOf<Category, String>() }
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     LaunchedEffect(Unit) {
         volumes = withContext(Dispatchers.IO) { c.media.volumes() }
         recent = c.media.recent(12)
         for (cat in Category.entries) {
             val (n, size) = c.media.categorySize(cat)
-            catInfo[cat] = if (cat == Category.APPS) "$n app" else Format.size(size)
+            catInfo[cat] = if (cat == Category.APPS) context.resources.getQuantityString(R.plurals.apps_count, n, n) else Format.size(size)
         }
     }
 
-    Scaffold(
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { navigate(Routes.connection(null)) },
-                icon = { Icon(Icons.Filled.Add, null) },
-                text = { Text("Percorso di rete") },
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-        },
-    ) { inner ->
+    Scaffold { inner ->
         LazyColumn(
             Modifier.fillMaxSize().padding(top = inner.calculateTopPadding()),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
                 SearchPill(onClick = { navigate(Routes.SEARCH) }, onSettings = { navigate(Routes.SETTINGS) })
             }
             if (recent.isNotEmpty()) {
-                item { SectionHeader("Recenti") }
+                item { SectionHeader(stringResource(R.string.recent)) }
                 item {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(recent, key = { it.path }) { e ->
@@ -124,7 +127,7 @@ fun BrowseScreen(navigate: (String) -> Unit, openFile: (String, VfsEntry) -> Uni
                                     .background(MaterialTheme.colorScheme.surfaceContainerLowest)
                                     .clickable { openFile(LocalFileProvider.ID, e) }.padding(8.dp)
                             ) {
-                                FileThumb(e, File(e.path), size = 88.dp)
+                                FileThumb(e, thumbModel(e, File(e.path), null), size = 88.dp)
                                 Spacer(Modifier.height(6.dp))
                                 Text(e.name, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
@@ -132,7 +135,7 @@ fun BrowseScreen(navigate: (String) -> Unit, openFile: (String, VfsEntry) -> Uni
                     }
                 }
             }
-            item { SectionHeader("Categorie") }
+            item { SectionHeader(stringResource(R.string.categories)) }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Category.entries.chunked(2).forEach { row ->
@@ -144,22 +147,22 @@ fun BrowseScreen(navigate: (String) -> Unit, openFile: (String, VfsEntry) -> Uni
                     }
                 }
             }
-            item { SectionHeader("Raccolte") }
+            item { SectionHeader(stringResource(R.string.collections)) }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CollectionTile(Icons.Outlined.StarOutline, "Preferiti", Modifier.weight(1f)) { navigate(Routes.FAVORITES) }
-                    CollectionTile(Icons.Outlined.Lock, "Cartella protetta", Modifier.weight(1f)) { navigate(Routes.SAFE) }
+                    CollectionTile(Icons.Outlined.StarOutline, stringResource(R.string.favorites), Modifier.weight(1f)) { navigate(Routes.FAVORITES) }
+                    CollectionTile(Icons.Outlined.Lock, stringResource(R.string.safe_folder), Modifier.weight(1f)) { navigate(Routes.SAFE) }
                 }
             }
-            item { SectionHeader("Spazi di archiviazione") }
+            item { SectionHeader(stringResource(R.string.storage)) }
             items(volumes, key = { it.path }) { v ->
                 GroupCard(onClick = { navigate(Routes.folder(LocalFileProvider.ID, v.path)) }) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         TonalIcon(if (v.removable) Icons.Outlined.SdStorage else Icons.Outlined.PhoneAndroid)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row {
-                                Text(v.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                                Text("${Format.size(v.used)} di ${Format.size(v.total)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(v.name.ifEmpty { stringResource(R.string.internal_storage) }, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                                Text(stringResource(R.string.used_of, Format.size(v.used), Format.size(v.total)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             StorageBar(v.used, v.total)
                         }
@@ -167,15 +170,15 @@ fun BrowseScreen(navigate: (String) -> Unit, openFile: (String, VfsEntry) -> Uni
                 }
             }
             item {
-                SectionHeader("Percorsi di rete", action = {
-                    TextButton(onClick = { navigate(Routes.NETWORK) }) { Text("Gestisci") }
+                SectionHeader(stringResource(R.string.network_locations), action = {
+                    TextButton(onClick = { navigate(Routes.NETWORK) }) { Text(stringResource(R.string.manage)) }
                 })
             }
             val visible = connections.filter { it.showInBrowse }
             if (visible.isEmpty()) {
                 item {
                     GroupCard(onClick = { navigate(Routes.connection(null)) }) {
-                        Text("Collega un server SFTP, una cartella SMB o un WebDAV", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.network_hint_short), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             } else item {
@@ -202,8 +205,8 @@ fun SearchPill(onClick: () -> Unit, onSettings: () -> Unit) {
         Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.size(12.dp))
-            Text("Cerca file e cartelle", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-            IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, "Impostazioni", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+            Text(stringResource(R.string.search_hint), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, stringResource(R.string.settings), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
 }
@@ -225,7 +228,7 @@ private fun CategoryTile(cat: Category, info: String, modifier: Modifier, onClic
         Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TonalIcon(cat.icon())
             Column {
-                Text(cat.label, style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(cat.labelRes()), style = MaterialTheme.typography.titleSmall)
                 Text(info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

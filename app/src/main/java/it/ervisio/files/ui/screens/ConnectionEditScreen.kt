@@ -49,6 +49,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import it.ervisio.files.ui.LocalContainer
+import it.ervisio.files.R
+import it.ervisio.files.ui.components.errorText
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import it.ervisio.files.vfs.NetworkConnection
 import it.ervisio.files.vfs.Protocol
 import it.ervisio.files.vfs.VPath
@@ -57,7 +61,7 @@ import kotlinx.coroutines.launch
 private sealed interface TestResult {
     data object Running : TestResult
     data class Ok(val count: Int) : TestResult
-    data class Failed(val message: String) : TestResult
+    data class Failed(val error: Throwable) : TestResult
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -69,7 +73,7 @@ fun ConnectionEditScreen(connectionId: String?, onBack: () -> Unit, onSaved: (Ne
     var portText by remember { mutableStateOf(conn.port.toString()) }
     var showPassword by remember { mutableStateOf(false) }
     var test by remember { mutableStateOf<TestResult?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<Int?>(null) }
     var pendingFingerprint by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
@@ -97,35 +101,35 @@ fun ConnectionEditScreen(connectionId: String?, onBack: () -> Unit, onSaved: (Ne
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (existing == null) "Nuovo percorso di rete" else "Modifica percorso") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Indietro") } },
+                title = { Text(stringResource(if (existing == null) R.string.new_location else R.string.edit_location)) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) } },
                 actions = {
                     IconButton(onClick = {
                         val text = clipboard.getText()?.text ?: return@IconButton
                         NetworkConnection.fromUrl(text)?.let { parsed ->
                             conn = parsed.copy(id = conn.id, name = conn.name.ifBlank { parsed.name })
                             portText = parsed.port.toString()
-                        } ?: run { error = "Gli appunti non contengono un indirizzo valido (es. smb://nas/condivisione)" }
-                    }) { Icon(Icons.Outlined.ContentPaste, "Incolla indirizzo") }
+                        } ?: run { error = R.string.paste_invalid }
+                    }) { Icon(Icons.Outlined.ContentPaste, stringResource(R.string.paste_address)) }
                 },
             )
         },
         bottomBar = {
             Column(Modifier.fillMaxWidth().imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            error?.let { Banner(false, it) }
+            error?.let { Banner(false, stringResource(it)) }
                 when (val t = test) {
                     TestResult.Running -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp); Text("Connessione in corso…")
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp); Text(stringResource(R.string.connecting))
                     }
-                    is TestResult.Ok -> Banner(true, "Connessione riuscita · ${t.count} ${if (t.count == 1) "elemento trovato" else "elementi trovati"}")
-                    is TestResult.Failed -> Banner(false, t.message)
+                    is TestResult.Ok -> Banner(true, stringResource(R.string.connection_ok) + " · " + pluralStringResource(R.plurals.items_found, t.count, t.count))
+                    is TestResult.Failed -> Banner(false, errorText(t.error))
                     null -> {}
                 }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
                 OutlinedButton(onClick = {
                     focusManager.clearFocus()
                     val cfg = current()
-                    cfg.validate()?.let { error = it; return@OutlinedButton }
+                    cfg.validate()?.let { error = it.messageRes(); return@OutlinedButton }
                     error = null
                     test = TestResult.Running
                     scope.launch {
@@ -133,22 +137,22 @@ fun ConnectionEditScreen(connectionId: String?, onBack: () -> Unit, onSaved: (Ne
                         test = try {
                             TestResult.Ok(provider.list(cfg.path).size)
                         } catch (e: Exception) {
-                            TestResult.Failed(e.message ?: "Connessione non riuscita")
+                            TestResult.Failed(e)
                         } finally {
                             provider.close()
                         }
                     }
-                }) { Text("Prova connessione") }
+                }) { Text(stringResource(R.string.test_connection)) }
                 Button(onClick = {
                     focusManager.clearFocus()
                     val cfg = current()
-                    cfg.validate()?.let { error = it; return@Button }
+                    cfg.validate()?.let { error = it.messageRes(); return@Button }
                     scope.launch {
                         val saved = c.connections.save(cfg)
                         c.registry.invalidate(saved.id)
                         onSaved(saved)
                     }
-                }) { Text("Salva") }
+                }) { Text(stringResource(R.string.save)) }
             }
             }
         },
@@ -166,39 +170,39 @@ fun ConnectionEditScreen(connectionId: String?, onBack: () -> Unit, onSaved: (Ne
                 }
             }
             Text(
-                when (conn.protocol) {
-                    Protocol.SFTP -> "Server SSH: Linux, Raspberry Pi, VPS, NAS con SSH attivo."
-                    Protocol.SMB -> "Cartelle condivise di Windows, macOS, Samba e della maggior parte dei NAS (SMB 2/3)."
-                    Protocol.WEBDAV -> "Nextcloud, ownCloud, Synology, Apache/Nginx WebDAV e altri servizi cloud."
-                },
+                stringResource(when (conn.protocol) {
+                    Protocol.SFTP -> R.string.sftp_desc
+                    Protocol.SMB -> R.string.smb_desc
+                    Protocol.WEBDAV -> R.string.webdav_desc
+                }),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Field("Nome", conn.name, placeholder = "Es. NAS Casa") { conn = conn.copy(name = it) }
-            if (conn.protocol == Protocol.WEBDAV) SwitchRow("Usa HTTPS", "Consigliato. Disattiva solo per server nella rete locale.", conn.useTls) { tls ->
+            Field(stringResource(R.string.name), conn.name, placeholder = stringResource(R.string.name_placeholder)) { conn = conn.copy(name = it) }
+            if (conn.protocol == Protocol.WEBDAV) SwitchRow(stringResource(R.string.use_https), stringResource(R.string.use_https_desc), conn.useTls) { tls ->
                 conn = conn.copy(useTls = tls)
                 if (portText == "443" || portText == "80") portText = if (tls) "443" else "80"
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Field("Host", conn.host, placeholder = "192.168.1.20 o nas.local", keyboard = KeyboardType.Uri, modifier = Modifier.weight(1f)) { conn = conn.copy(host = it) }
-                Field("Porta", portText, keyboard = KeyboardType.Number, modifier = Modifier.size(width = 104.dp, height = 64.dp)) { portText = it.filter(Char::isDigit).take(5) }
+                Field(stringResource(R.string.host), conn.host, placeholder = stringResource(R.string.host_placeholder), keyboard = KeyboardType.Uri, modifier = Modifier.weight(1f)) { conn = conn.copy(host = it) }
+                Field(stringResource(R.string.port), portText, keyboard = KeyboardType.Number, modifier = Modifier.size(width = 104.dp, height = 64.dp)) { portText = it.filter(Char::isDigit).take(5) }
             }
-            if (conn.protocol == Protocol.SMB) Field("Condivisione", conn.share, placeholder = "Es. media") { conn = conn.copy(share = it) }
+            if (conn.protocol == Protocol.SMB) Field(stringResource(R.string.share_name), conn.share, placeholder = stringResource(R.string.share_placeholder)) { conn = conn.copy(share = it) }
             Field(
-                "Percorso", conn.path,
-                placeholder = if (conn.protocol == Protocol.WEBDAV) "/remote.php/dav/files/utente" else "/",
+                stringResource(R.string.path), conn.path,
+                placeholder = if (conn.protocol == Protocol.WEBDAV) "/remote.php/dav/files/user" else "/",
                 keyboard = KeyboardType.Uri,
             ) { conn = conn.copy(path = it) }
-            if (conn.protocol == Protocol.SMB) Field("Dominio (facoltativo)", conn.domain, placeholder = "WORKGROUP") { conn = conn.copy(domain = it) }
-            Field(if (conn.protocol == Protocol.SFTP) "Utente" else "Utente (vuoto = ospite)", conn.username) { conn = conn.copy(username = it) }
+            if (conn.protocol == Protocol.SMB) Field(stringResource(R.string.domain_optional), conn.domain, placeholder = "WORKGROUP") { conn = conn.copy(domain = it) }
+            Field(stringResource(if (conn.protocol == Protocol.SFTP) R.string.username else R.string.username_guest), conn.username) { conn = conn.copy(username = it) }
             OutlinedTextField(
                 value = conn.password, onValueChange = { conn = conn.copy(password = it) },
-                label = { Text(if (conn.protocol == Protocol.SFTP && conn.privateKey.isNotBlank()) "Passphrase della chiave" else "Password") },
+                label = { Text(stringResource(if (conn.protocol == Protocol.SFTP && conn.privateKey.isNotBlank()) R.string.key_passphrase else R.string.password)) },
                 singleLine = true,
                 visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 trailingIcon = {
                     IconButton(onClick = { showPassword = !showPassword }) {
-                        Icon(if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, if (showPassword) "Nascondi password" else "Mostra password")
+                        Icon(if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, stringResource(if (showPassword) R.string.hide_password else R.string.show_password))
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -206,22 +210,22 @@ fun ConnectionEditScreen(connectionId: String?, onBack: () -> Unit, onSaved: (Ne
             if (conn.protocol == Protocol.SFTP) {
                 OutlinedTextField(
                     value = conn.privateKey, onValueChange = { conn = conn.copy(privateKey = it) },
-                    label = { Text("Chiave privata (facoltativa)") },
+                    label = { Text(stringResource(R.string.private_key_optional)) },
                     placeholder = { Text("-----BEGIN OPENSSH PRIVATE KEY-----") },
                     minLines = 2, maxLines = 6,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (conn.hostKeyFingerprint.isNotBlank() || pendingFingerprint != null) {
                     Text(
-                        "Impronta host attendibile: ${pendingFingerprint ?: conn.hostKeyFingerprint}",
+                        stringResource(R.string.trusted_fingerprint, pendingFingerprint ?: conn.hostKeyFingerprint),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
             if (conn.protocol == Protocol.WEBDAV && conn.useTls) SwitchRow(
-                "Accetta certificati non attendibili", "Solo per server con certificato autofirmato di cui ti fidi.", conn.allowInsecureTls,
+                stringResource(R.string.allow_insecure), stringResource(R.string.allow_insecure_desc), conn.allowInsecureTls,
             ) { conn = conn.copy(allowInsecureTls = it) }
-            SwitchRow("Mostra in Sfoglia", "Aggiunge il percorso alla schermata principale", conn.showInBrowse) { conn = conn.copy(showInBrowse = it) }
+            SwitchRow(stringResource(R.string.show_in_browse), stringResource(R.string.show_in_browse_desc), conn.showInBrowse) { conn = conn.copy(showInBrowse = it) }
 
             Spacer(Modifier.size(8.dp))
         }
@@ -261,4 +265,13 @@ private fun Banner(ok: Boolean, text: String) {
             Text(text, style = MaterialTheme.typography.bodyMedium)
         }
     }
+}
+
+private fun NetworkConnection.Invalid.messageRes(): Int = when (this) {
+    NetworkConnection.Invalid.NAME -> R.string.invalid_name
+    NetworkConnection.Invalid.HOST -> R.string.invalid_host_empty
+    NetworkConnection.Invalid.HOST_FORMAT -> R.string.invalid_host
+    NetworkConnection.Invalid.PORT -> R.string.invalid_port
+    NetworkConnection.Invalid.SHARE -> R.string.invalid_share
+    NetworkConnection.Invalid.USERNAME -> R.string.invalid_username
 }

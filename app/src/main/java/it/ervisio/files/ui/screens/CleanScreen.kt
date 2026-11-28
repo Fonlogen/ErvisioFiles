@@ -58,6 +58,13 @@ import it.ervisio.files.domain.Location
 import it.ervisio.files.domain.StorageVolumeInfo
 import it.ervisio.files.domain.SuggestionType
 import it.ervisio.files.ui.Routes
+import it.ervisio.files.R
+import it.ervisio.files.domain.Sorting
+import it.ervisio.files.ui.components.FilterBar
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import it.ervisio.files.ui.components.ConfirmDialog
 import it.ervisio.files.ui.components.EmptyState
 import it.ervisio.files.ui.components.FileRow
@@ -95,6 +102,26 @@ class CleanViewModel(private val c: AppContainer) : ViewModel() {
     }
 }
 
+fun SuggestionType.titleRes() = when (this) {
+    SuggestionType.JUNK -> R.string.clean_junk
+    SuggestionType.DUPLICATES -> R.string.clean_duplicates
+    SuggestionType.LARGE -> R.string.clean_large
+    SuggestionType.OLD_SCREENSHOTS -> R.string.clean_screenshots
+    SuggestionType.OLD_DOWNLOADS -> R.string.clean_downloads
+    SuggestionType.APKS -> R.string.clean_apks
+    SuggestionType.EMPTY_FOLDERS -> R.string.clean_empty
+}
+
+fun SuggestionType.descRes() = when (this) {
+    SuggestionType.JUNK -> R.string.clean_junk_desc
+    SuggestionType.DUPLICATES -> R.string.clean_duplicates_desc
+    SuggestionType.LARGE -> R.string.clean_large_desc
+    SuggestionType.OLD_SCREENSHOTS -> R.string.clean_screenshots_desc
+    SuggestionType.OLD_DOWNLOADS -> R.string.clean_downloads_desc
+    SuggestionType.APKS -> R.string.clean_apks_desc
+    SuggestionType.EMPTY_FOLDERS -> R.string.clean_empty_desc
+}
+
 fun SuggestionType.icon(): ImageVector = when (this) {
     SuggestionType.JUNK -> Icons.Outlined.CleaningServices
     SuggestionType.DUPLICATES -> Icons.Outlined.ContentCopy
@@ -110,7 +137,7 @@ fun SuggestionType.icon(): ImageVector = when (this) {
 fun CleanScreen(navigate: (String) -> Unit) {
     val vm: CleanViewModel = viewModel(viewModelStoreOwner = LocalContext.current as androidx.activity.ComponentActivity, factory = containerFactory { CleanViewModel(it) })
     val list = vm.suggestions
-    Scaffold(topBar = { TopAppBar(title = { Text("Pulisci") }) }) { inner ->
+    Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.tab_clean)) }) }) { inner ->
         LazyColumn(
             Modifier.fillMaxSize().padding(inner),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
@@ -122,10 +149,10 @@ fun CleanScreen(navigate: (String) -> Unit) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(verticalAlignment = Alignment.Bottom) {
                                 Text("${(v.used * 100 / v.total.coerceAtLeast(1))}%", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
-                                Text(" utilizzato", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(bottom = 6.dp))
+                                Text(" " + stringResource(R.string.used), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(bottom = 6.dp))
                             }
                             StorageBar(v.used, v.total)
-                            Text("${Format.size(v.free)} liberi su ${Format.size(v.total)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.free_of, Format.size(v.free), Format.size(v.total)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -133,11 +160,11 @@ fun CleanScreen(navigate: (String) -> Unit) {
             when {
                 list == null -> item {
                     Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        CircularProgressIndicator(); Text("Analisi dello spazio in corso…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        CircularProgressIndicator(); Text(stringResource(R.string.analyzing), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 list.isEmpty() -> item {
-                    Box(Modifier.fillMaxWidth().padding(top = 32.dp)) { EmptyState(Icons.Outlined.TaskAlt, "Tutto pulito", "Non ci sono suggerimenti al momento") }
+                    Box(Modifier.fillMaxWidth().padding(top = 32.dp)) { EmptyState(Icons.Outlined.TaskAlt, stringResource(R.string.all_clean), stringResource(R.string.all_clean_desc)) }
                 }
                 else -> items(list, key = { it.type.name }) { s -> SuggestionCard(s) { navigate(Routes.cleanReview(s.type)) } }
             }
@@ -152,18 +179,18 @@ private fun SuggestionCard(s: CleanSuggestion, onOpen: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 TonalIcon(s.type.icon())
                 Column(Modifier.weight(1f)) {
-                    Text(s.type.title, style = MaterialTheme.typography.titleMedium)
-                    Text(s.type.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(s.type.titleRes()), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(s.type.descRes()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val n = if (s.type == SuggestionType.DUPLICATES) s.suggestedForDeletion.size else s.files.size
                 Text(
-                    "$n ${if (n == 1) "elemento" else "elementi"}" + if (s.type != SuggestionType.EMPTY_FOLDERS) " · ${Format.size(s.suggestedForDeletion.sumOf { it.size })}" else "",
+                    pluralStringResource(R.plurals.items, n, n) + if (s.type != SuggestionType.EMPTY_FOLDERS) " · ${Format.size(s.suggestedForDeletion.sumOf { it.size })}" else "",
                     style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f),
                 )
                 FilledTonalButton(onClick = onOpen) {
-                    Text(if (s.type == SuggestionType.EMPTY_FOLDERS) "Rimuovi" else "Libera ${Format.size(s.suggestedForDeletion.sumOf { it.size })}")
+                    Text(if (s.type == SuggestionType.EMPTY_FOLDERS) stringResource(R.string.remove) else stringResource(R.string.free_up, Format.size(s.suggestedForDeletion.sumOf { it.size })))
                 }
             }
         }
@@ -177,24 +204,28 @@ fun CleanReviewScreen(type: SuggestionType, onBack: () -> Unit, openFile: (Strin
     val s = vm.suggestions?.firstOrNull { it.type == type }
     var selected by remember(s) { mutableStateOf(s?.suggestedForDeletion?.map { it.path }?.toSet() ?: emptySet()) }
     var confirm by remember { mutableStateOf(false) }
+    var filter by remember { mutableStateOf(it.ervisio.files.domain.FileFilter()) }
+    val c = it.ervisio.files.ui.LocalContainer.current
+    val settings by c.settings.settings.collectAsState(initial = it.ervisio.files.data.Settings())
+    val scope = rememberCoroutineScope()
     val chosen = s?.files?.filter { it.path in selected }.orEmpty().distinctBy { it.path }
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(type.title) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Indietro") } },
+                title = { Text(stringResource(type.titleRes())) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) } },
                 actions = {
                     if (s != null) TextButton(onClick = {
                         selected = if (selected.size == s.files.size) emptySet() else s.files.map { it.path }.toSet()
-                    }) { Text(if (selected.size == s.files.size) "Nessuno" else "Tutti") }
+                    }) { Text(stringResource(if (selected.size == s.files.size) R.string.select_none else R.string.select_all_short)) }
                 },
             )
         },
         bottomBar = {
             if (s != null) Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${chosen.size} selezionati · ${Format.size(chosen.sumOf { it.size })}", modifier = Modifier.weight(1f))
-                    Button(enabled = chosen.isNotEmpty(), onClick = { confirm = true }) { Text("Elimina") }
+                    Text(pluralStringResource(R.plurals.selected_count, chosen.size, chosen.size) + " · ${Format.size(chosen.sumOf { it.size })}", modifier = Modifier.weight(1f))
+                    Button(enabled = chosen.isNotEmpty(), onClick = { confirm = true }) { Text(stringResource(R.string.delete)) }
                 }
             }
         },
@@ -202,26 +233,29 @@ fun CleanReviewScreen(type: SuggestionType, onBack: () -> Unit, openFile: (Strin
         Box(Modifier.fillMaxSize().padding(inner)) {
             when {
                 vm.suggestions == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                s == null -> EmptyState(Icons.Outlined.TaskAlt, "Nessun elemento da pulire")
+                s == null -> EmptyState(Icons.Outlined.TaskAlt, stringResource(R.string.nothing_to_clean))
                 else -> LazyColumn {
                     if (type == SuggestionType.DUPLICATES) {
                         s.groups.forEachIndexed { gi, group ->
                             item(key = "h$gi") {
                                 Text(
-                                    "${group.first().name} · ${group.size} copie",
+                                    "${group.first().name} · " + pluralStringResource(R.plurals.copies, group.size, group.size),
                                     style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 4.dp),
                                 )
                             }
                             items(group, key = { "g$gi" + it.path }) { e -> ReviewRow(e, e.path in selected, { selected = selected.toggle(e.path) }, openFile) }
                         }
-                    } else items(s.files, key = { it.path }) { e -> ReviewRow(e, e.path in selected, { selected = selected.toggle(e.path) }, openFile) }
+                    } else {
+                        item { FilterBar(settings.sortBy, settings.sortAscending, { by, asc -> scope.launch { c.settings.setSort(by, asc) } }, filter, { filter = it }) }
+                        items(Sorting.sort(filter.apply(s.files), settings.sortBy, settings.sortAscending, false), key = { it.path }) { e -> ReviewRow(e, e.path in selected, { selected = selected.toggle(e.path) }, openFile) }
+                    }
                 }
             }
         }
     }
     if (confirm) ConfirmDialog(
-        "Eliminare ${chosen.size} elementi?", "Libererai ${Format.size(chosen.sumOf { it.size })}. L'operazione non può essere annullata.", "Elimina", destructive = true,
+        pluralStringResource(R.plurals.delete_n_title, chosen.size, chosen.size), stringResource(R.string.free_up_message, Format.size(chosen.sumOf { it.size })), stringResource(R.string.delete), destructive = true,
         onDismiss = { confirm = false },
         onConfirm = { vm.delete(chosen); confirm = false; onBack() },
     )
@@ -232,7 +266,7 @@ private fun Set<String>.toggle(p: String) = if (p in this) this - p else this + 
 @Composable
 private fun ReviewRow(e: VfsEntry, checked: Boolean, onToggle: () -> Unit, openFile: (String, VfsEntry) -> Unit) {
     FileRow(
-        e, File(e.path), false,
+        e, it.ervisio.files.ui.components.thumbModel(e, File(e.path), null), false,
         subtitle = listOf(Format.size(e.size), Format.date(e.lastModified), e.path.substringBeforeLast('/').substringAfterLast('/')).filter { it.isNotBlank() }.joinToString(" · "),
         onClick = { if (e.isDirectory) onToggle() else openFile(LocalFileProvider.ID, e) },
         onLongClick = onToggle,

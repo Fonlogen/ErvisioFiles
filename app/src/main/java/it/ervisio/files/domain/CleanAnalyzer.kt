@@ -7,15 +7,7 @@ import java.io.File
 import java.security.MessageDigest
 import kotlin.coroutines.coroutineContext
 
-enum class SuggestionType(val title: String, val description: String) {
-    JUNK("File spazzatura", "File temporanei, miniature e cache non più necessari"),
-    DUPLICATES("File duplicati", "Copie identiche dello stesso file: tieni solo l'originale"),
-    LARGE("File di grandi dimensioni", "File più grandi di 100 MB"),
-    OLD_SCREENSHOTS("Vecchi screenshot", "Screenshot più vecchi di 30 giorni"),
-    OLD_DOWNLOADS("File scaricati", "Download più vecchi di 60 giorni"),
-    APKS("File di installazione", "Pacchetti APK che puoi rimuovere dopo l'installazione"),
-    EMPTY_FOLDERS("Cartelle vuote", "Cartelle che non contengono alcun file"),
-}
+enum class SuggestionType { JUNK, DUPLICATES, LARGE, OLD_SCREENSHOTS, OLD_DOWNLOADS, APKS, EMPTY_FOLDERS }
 
 data class CleanSuggestion(
     val type: SuggestionType,

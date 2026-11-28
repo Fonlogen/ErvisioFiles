@@ -12,18 +12,27 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
-enum class ThemeMode(val label: String) { SYSTEM("Predefinito di sistema"), LIGHT("Chiaro"), DARK("Scuro") }
-enum class SortBy(val label: String) { NAME("Nome"), DATE("Data"), SIZE("Dimensioni"), TYPE("Tipo") }
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+enum class SortBy { NAME, DATE, SIZE, TYPE }
 enum class ViewMode { LIST, GRID }
+
+/** How the accent color is chosen. */
+enum class AccentMode { DYNAMIC, PRESET, CUSTOM }
+
+/** Default accent: "Salvia" green. */
+const val DEFAULT_ACCENT = 0xFF3B6939L
 
 data class Settings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
-    val dynamicColor: Boolean = false,
     val showHidden: Boolean = false,
     val sortBy: SortBy = SortBy.NAME,
     val sortAscending: Boolean = true,
     val viewMode: ViewMode = ViewMode.LIST,
     val foldersFirst: Boolean = true,
+    val accentMode: AccentMode = AccentMode.PRESET,
+    val accentColor: Long = DEFAULT_ACCENT,
+    val showExtensions: Boolean = true,
+    val remoteThumbnails: Boolean = false,
 )
 
 private val Context.dataStore by preferencesDataStore("settings")
@@ -38,6 +47,10 @@ class SettingsRepository(private val context: Context) {
         val view = stringPreferencesKey("view")
         val foldersFirst = booleanPreferencesKey("folders_first")
         val favorites = stringSetPreferencesKey("favorites")
+        val accentMode = stringPreferencesKey("accent_mode")
+        val accentColor = androidx.datastore.preferences.core.longPreferencesKey("accent_color")
+        val showExt = booleanPreferencesKey("show_ext")
+        val remoteThumbs = booleanPreferencesKey("remote_thumbs")
         val pinSalt = stringPreferencesKey("pin_salt")
         val pinHash = stringPreferencesKey("pin_hash")
     }
@@ -45,12 +58,17 @@ class SettingsRepository(private val context: Context) {
     val settings: Flow<Settings> = context.dataStore.data.map { p ->
         Settings(
             theme = p[K.theme]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.SYSTEM,
-            dynamicColor = p[K.dynamic] ?: false,
             showHidden = p[K.hidden] ?: false,
             sortBy = p[K.sort]?.let { runCatching { SortBy.valueOf(it) }.getOrNull() } ?: SortBy.NAME,
             sortAscending = p[K.asc] ?: true,
             viewMode = p[K.view]?.let { runCatching { ViewMode.valueOf(it) }.getOrNull() } ?: ViewMode.LIST,
             foldersFirst = p[K.foldersFirst] ?: true,
+            // Older installs used the "dynamic" switch: map it onto the accent mode.
+            accentMode = p[K.accentMode]?.let { runCatching { AccentMode.valueOf(it) }.getOrNull() }
+                ?: if (p[K.dynamic] == true) AccentMode.DYNAMIC else AccentMode.PRESET,
+            accentColor = p[K.accentColor] ?: DEFAULT_ACCENT,
+            showExtensions = p[K.showExt] ?: true,
+            remoteThumbnails = p[K.remoteThumbs] ?: false,
         )
     }
 
@@ -59,13 +77,20 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun setTheme(v: ThemeMode) = set(K.theme, v.name)
-    suspend fun setDynamicColor(v: Boolean) = set(K.dynamic, v)
     suspend fun setShowHidden(v: Boolean) = set(K.hidden, v)
     suspend fun setSort(by: SortBy, ascending: Boolean) {
         context.dataStore.edit { it[K.sort] = by.name; it[K.asc] = ascending }
     }
     suspend fun setViewMode(v: ViewMode) = set(K.view, v.name)
     suspend fun setFoldersFirst(v: Boolean) = set(K.foldersFirst, v)
+    suspend fun setAccent(mode: AccentMode, color: Long? = null) {
+        context.dataStore.edit { p ->
+            p[K.accentMode] = mode.name
+            if (color != null) p[K.accentColor] = color
+        }
+    }
+    suspend fun setShowExtensions(v: Boolean) = set(K.showExt, v)
+    suspend fun setRemoteThumbnails(v: Boolean) = set(K.remoteThumbs, v)
 
     /** Favorites are stored as "sourceId|path". */
     val favorites: Flow<Set<String>> = context.dataStore.data.map { it[K.favorites] ?: emptySet() }

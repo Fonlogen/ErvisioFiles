@@ -63,7 +63,7 @@ class SmbFileProviderTest {
             p.list("/")
             org.junit.Assert.fail("expected failure")
         } catch (e: VfsException) {
-            assertTrue(e.message!!.contains("doesnotexist") || e.message!!.contains("negato"))
+            assertTrue(e.error == VfsError.SHARE_NOT_FOUND || e.error == VfsError.PERMISSION_DENIED)
         } finally { p.close() }
     }
 }

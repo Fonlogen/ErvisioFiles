@@ -18,9 +18,11 @@ object Routes {
     const val CONNECTION = "connection?id={id}"
     const val VIEWER = "viewer?src={src}&path={path}"
     const val CLEAN_REVIEW = "cleanReview/{type}"
+    const val EDITOR = "editor?src={src}&path={path}"
 
     fun folder(src: String, path: String) = "folder?src=${Uri.encode(src)}&path=${Uri.encode(path)}"
     fun viewer(src: String, path: String) = "viewer?src=${Uri.encode(src)}&path=${Uri.encode(path)}"
+    fun editor(src: String, path: String) = "editor?src=${Uri.encode(src)}&path=${Uri.encode(path)}"
     fun category(c: Category) = "category/${c.name}"
     fun connection(id: String?) = if (id == null) "connection" else "connection?id=${Uri.encode(id)}"
     fun cleanReview(t: SuggestionType) = "cleanReview/${t.name}"

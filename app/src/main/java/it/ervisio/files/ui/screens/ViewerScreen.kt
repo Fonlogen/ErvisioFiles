@@ -1,5 +1,10 @@
 package it.ervisio.files.ui.screens
 
+import it.ervisio.files.R
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.annotation.OptIn as AndroidXOptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -71,11 +76,11 @@ import java.io.File
 
 /** Returns a local copy of a file, downloading it from a network location when needed. */
 @Composable
-fun rememberLocalCopy(sourceId: String, path: String, onProgress: (Float?) -> Unit): Pair<File?, String?> {
+fun rememberLocalCopy(sourceId: String, path: String, onProgress: (Float?) -> Unit): Pair<File?, Throwable?> {
     val c = LocalContainer.current
-    var result by remember(sourceId, path) { mutableStateOf<Pair<File?, String?>>(null to null) }
+    var result by remember(sourceId, path) { mutableStateOf<Pair<File?, Throwable?>>(null to null) }
     LaunchedEffect(sourceId, path) {
-        val provider = runCatching { c.registry.get(sourceId) }.getOrElse { result = null to it.message; return@LaunchedEffect }
+        val provider = runCatching { c.registry.get(sourceId) }.getOrElse { result = null to it; return@LaunchedEffect }
         val local = provider.localFile(path)
         if (local != null) { result = local to null; return@LaunchedEffect }
         val target = File(c.openCacheDir, sourceId + VPath.normalize(path))
@@ -86,7 +91,7 @@ fun rememberLocalCopy(sourceId: String, path: String, onProgress: (Float?) -> Un
             target to null
         } catch (e: Exception) {
             target.delete()
-            null to (e.message ?: "Download non riuscito")
+            null to e
         }
     }
     return result
@@ -94,7 +99,7 @@ fun rememberLocalCopy(sourceId: String, path: String, onProgress: (Float?) -> Un
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ViewerScreen(sourceId: String, path: String, onBack: () -> Unit) {
+fun ViewerScreen(sourceId: String, path: String, onBack: () -> Unit, onEdit: () -> Unit = {}) {
     val c = LocalContainer.current
     val context = LocalContext.current
     val kind = FileTypes.kindOf(VPath.name(path))
@@ -121,16 +126,19 @@ fun ViewerScreen(sourceId: String, path: String, onBack: () -> Unit) {
         topBar = {
             if (chrome) TopAppBar(
                 title = { Text(VPath.name(currentPath), maxLines = 1) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Indietro") } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) } },
                 colors = if (dark) TopAppBarDefaults.topAppBarColors(
                     containerColor = Color.Black.copy(alpha = 0.5f), titleContentColor = Color.White,
                     navigationIconContentColor = Color.White, actionIconContentColor = Color.White,
                 ) else TopAppBarDefaults.topAppBarColors(),
                 actions = {
                     val current = if (provider?.isRemote == false) File(currentPath) else file
+                    if ((kind == FileKind.TEXT || kind == FileKind.CODE) && provider?.readOnly == false) {
+                        IconButton(onClick = onEdit) { Icon(androidx.compose.material.icons.Icons.Outlined.Edit, stringResource(R.string.edit)) }
+                    }
                     if (current != null) {
-                        IconButton(onClick = { FileOpener.share(context, listOf(current)) }) { Icon(Icons.Outlined.Share, "Condividi") }
-                        IconButton(onClick = { FileOpener.openExternal(context, current) }) { Icon(Icons.Outlined.OpenInNew, "Apri con") }
+                        IconButton(onClick = { FileOpener.share(context, listOf(current)) }) { Icon(Icons.Outlined.Share, stringResource(R.string.share)) }
+                        IconButton(onClick = { FileOpener.openExternal(context, current) }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_with)) }
                     }
                 },
             )
@@ -138,10 +146,10 @@ fun ViewerScreen(sourceId: String, path: String, onBack: () -> Unit) {
     ) { inner ->
         Box(Modifier.fillMaxSize().padding(if (dark) androidx.compose.foundation.layout.PaddingValues() else inner), contentAlignment = Alignment.Center) {
             when {
-                error != null -> Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(24.dp))
+                error != null -> Text(it.ervisio.files.ui.components.errorText(error), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(24.dp))
                 file == null -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(32.dp)) {
                     if (provider?.isRemote == true) {
-                        Text("Download dal percorso di rete…", color = if (dark) Color.White else MaterialTheme.colorScheme.onSurface)
+                        Text(stringResource(R.string.downloading_remote), color = if (dark) Color.White else MaterialTheme.colorScheme.onSurface)
                         progress?.let { p -> LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth()) } ?: LinearProgressIndicator(Modifier.fillMaxWidth())
                     } else CircularProgressIndicator()
                 }
@@ -212,7 +220,7 @@ private fun TextViewer(file: File) {
                     buf.toByteArray()
                 }
                 String(bytes, Charsets.UTF_8) + if (file.length() > max) "\n\n… (file troncato, apri con un'altra app per vederlo tutto)" else ""
-            }.getOrElse { "Impossibile leggere il file: ${it.message}" }
+            }.getOrElse { "⚠ ${it.message}" }
         }
     }
     val t = text
@@ -235,7 +243,7 @@ private fun PdfViewer(file: File) {
     DisposableEffect(renderer) { onDispose { renderer.getOrNull()?.close() } }
     val r = renderer.getOrNull()
     if (r == null) {
-        Text("Impossibile aprire il PDF (protetto da password o danneggiato)", modifier = Modifier.padding(24.dp))
+        Text(stringResource(R.string.pdf_error), modifier = Modifier.padding(24.dp))
         return
     }
     val lock = remember { Any() }
@@ -262,7 +270,7 @@ private fun PdfViewer(file: File) {
                 }
                 val b = bmp
                 if (b != null) androidx.compose.foundation.Image(
-                    b.asImageBitmap(), "Pagina ${index + 1}",
+                    b.asImageBitmap(), stringResource(R.string.page_n, index + 1),
                     modifier = Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth,
                 ) else Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             }

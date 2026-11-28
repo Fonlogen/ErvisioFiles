@@ -43,9 +43,10 @@ class NetworkConnectionTest {
 
     @Test fun validation() {
         val base = NetworkConnection("", "NAS", Protocol.SMB, "nas")
-        assertNotNull(base.validate()) // missing share
+        assertEquals(NetworkConnection.Invalid.SHARE, base.validate())
         assertNull(base.copy(share = "media").validate())
-        assertNotNull(base.copy(share = "media", port = 0).validate())
-        assertNotNull(NetworkConnection("", "x", Protocol.SFTP, "h").validate()) // missing user
+        assertEquals(NetworkConnection.Invalid.PORT, base.copy(share = "media", port = 0).validate())
+        assertEquals(NetworkConnection.Invalid.USERNAME, NetworkConnection("", "x", Protocol.SFTP, "h").validate())
+        assertEquals(NetworkConnection.Invalid.HOST_FORMAT, base.copy(share = "m", host = "a/b").validate())
     }
 }

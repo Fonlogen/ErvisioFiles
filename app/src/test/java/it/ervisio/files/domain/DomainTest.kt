@@ -1,14 +1,11 @@
 package it.ervisio.files.domain
 
 import it.ervisio.files.data.SortBy
-import it.ervisio.files.vfs.LocalFileProvider
 import it.ervisio.files.vfs.VfsEntry
-import it.ervisio.files.vfs.VfsException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -49,18 +46,16 @@ class DomainTest {
         assertEquals(listOf("b.txt", "c.txt", "A"), Sorting.sort(e, SortBy.DATE, false, foldersFirst = false).map { it.name })
     }
 
-    @Test fun zipSlipIsRejected() = runBlocking {
+    @Test fun zipSlipStaysInsideDestination() = runBlocking {
         val zip = File(tmp.root, "evil.zip")
         ZipOutputStream(zip.outputStream()).use { z ->
             z.putNextEntry(ZipEntry("../../escaped.txt")); z.write("x".toByteArray()); z.closeEntry()
         }
-        val p = LocalFileProvider(rootPath = tmp.root.absolutePath)
-        try {
-            Archives.unzip(p, zip.absolutePath, p, File(tmp.root, "out").absolutePath)
-            fail("zip slip must be rejected")
-        } catch (e: VfsException) {
-            assertFalse(File(tmp.root.parentFile, "escaped.txt").exists())
-        }
+        val reader = it.ervisio.files.vfs.archive.ArchiveReaders.open(zip, it.ervisio.files.vfs.archive.ArchiveFormat.ZIP, null)
+        val arc = it.ervisio.files.vfs.archive.ArchiveFileProvider("arc", "evil.zip", reader)
+        // Paths are normalized: the entry can only land inside the destination folder.
+        assertEquals(listOf("/escaped.txt"), arc.list("/").map { it.path })
+        assertFalse(File(tmp.root.parentFile, "escaped.txt").exists())
     }
 
     @Test fun cleanAnalyzerFindsSuggestions() = runBlocking {
