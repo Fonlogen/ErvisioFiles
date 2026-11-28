@@ -67,7 +67,7 @@ object FileTypes {
 }
 
 object Format {
-    private val df = DecimalFormat("#,##0.#", java.text.DecimalFormatSymbols(Locale.ITALIAN))
+    private val df get() = DecimalFormat("#,##0.#", java.text.DecimalFormatSymbols(Locale.getDefault()))
 
     fun size(bytes: Long): String {
         if (bytes < 1024) return "$bytes B"
@@ -79,10 +79,10 @@ object Format {
     }
 
     fun date(millis: Long): String =
-        if (millis <= 0) "" else SimpleDateFormat("d MMM yyyy", Locale.ITALIAN).format(Date(millis))
+        if (millis <= 0) "" else java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM, Locale.getDefault()).format(Date(millis))
 
     fun dateTime(millis: Long): String =
-        if (millis <= 0) "" else SimpleDateFormat("d MMM yyyy, HH:mm", Locale.ITALIAN).format(Date(millis))
+        if (millis <= 0) "" else java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT, Locale.getDefault()).format(Date(millis))
 }
 
 object Sorting {

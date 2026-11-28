@@ -1,3 +1,7 @@
+## Ervisio Files 1.1.1
+
+- Date e dimensioni seguono la lingua del telefono (prima erano sempre in italiano).
+
 ## Ervisio Files 1.1.0
 
 **Novità**

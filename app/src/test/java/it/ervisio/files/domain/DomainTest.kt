@@ -28,10 +28,13 @@ class DomainTest {
     }
 
     @Test fun formatSizes() {
+        java.util.Locale.setDefault(java.util.Locale.ITALY)
         assertEquals("512 B", Format.size(512))
         assertEquals("1 KB", Format.size(1024))
         assertEquals("1,5 MB", Format.size(1536L * 1024))
         assertEquals("2 GB", Format.size(2L * 1024 * 1024 * 1024))
+        java.util.Locale.setDefault(java.util.Locale.US)
+        assertEquals("1.5 MB", Format.size(1536L * 1024))
     }
 
     @Test fun sorting() {
