@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# End-to-end smoke test of the RELEASE (minified) APK on an emulator:
+# launches the app, opens the network tab, adds an SMB location pointing at the Samba
+# server running on the CI host (reachable from the emulator as 10.0.2.2) and tests the connection.
+set -uo pipefail
+APK="$1"
+OUT="${2:-smoke}"
+PKG=it.ervisio.files
+mkdir -p "$OUT"
+
+dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml; }
+shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
+# Taps the centre of the first node whose text, content-desc or hint equals $1.
+tap_text() {
+  local label="$1" xml bounds node
+  for _ in $(seq 1 15); do
+    xml="$(dump)"
+    node="$(echo "$xml" | tr '>' '\n' | grep -F -e "text=\"$label\"" -e "content-desc=\"$label\"" -e "hint=\"$label\"" | head -1)"
+    bounds="$(echo "$node" | grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"')"
+    if [ -n "$bounds" ]; then
+      read -r x1 y1 x2 y2 <<<"$(echo "$bounds" | grep -oE '[0-9]+' | tr '\n' ' ')"
+      adb shell input tap $(( (x1 + x2) / 2 )) $(( (y1 + y2) / 2 ))
+      sleep 1
+      return 0
+    fi
+    sleep 1
+  done
+  echo "Element not found: $label"; echo "$xml" > "$OUT/ui-missing.xml"; shot "missing"
+  return 1
+}
+wait_text() {
+  for _ in $(seq 1 "${2:-30}"); do
+    dump | grep -qF "$1" && return 0
+    sleep 1
+  done
+  echo "Text not found: $1"; dump > "$OUT/ui-missing.xml"; shot "missing-text"; return 1
+}
+type_into() { tap_text "$1" && adb shell input text "$(echo "$2" | sed 's/ /%s/g')" && sleep 0.5; }
+fail() { echo "SMOKE TEST FAILED: $1"; adb logcat -d > "$OUT/logcat.txt"; exit 1; }
+
+adb install -r "$APK" || fail "install"
+adb shell appops set --uid $PKG MANAGE_EXTERNAL_STORAGE allow || adb shell appops set $PKG MANAGE_EXTERNAL_STORAGE allow
+adb logcat -c
+adb shell am start -W -n $PKG/.MainActivity || fail "launch"
+wait_text "Categorie" 40 || fail "browse screen not shown"
+shot 01-sfoglia
+
+tap_text "Rete" || fail "network tab"
+shot 02-rete
+tap_text "Aggiungi percorso" || fail "add button"
+wait_text "Nuovo percorso di rete" || fail "form not shown"
+type_into "Nome" "Samba CI" || fail "name"
+type_into "Host" "10.0.2.2" || fail "host"
+type_into "Condivisione" "test" || fail "share"
+adb shell input keyevent 111 # hide keyboard (ESC)
+sleep 1
+adb shell input swipe 500 1500 500 700 300
+type_into "Utente (vuoto = ospite)" "ervisio" || fail "user"
+type_into "Password" "ervisio-pass" || fail "password"
+adb shell input keyevent 111
+sleep 1
+tap_text "Prova connessione" || fail "test button"
+wait_text "Connessione riuscita" 40 || fail "SMB connection from release build"
+shot 03-connessione-smb
+tap_text "Salva" || fail "save"
+sleep 4
+shot 04-cartella-smb
+
+if adb logcat -d | grep -E "FATAL EXCEPTION|AndroidRuntime: Process: $PKG"; then fail "crash in logcat"; fi
+adb shell pidof $PKG >/dev/null || fail "app not running"
+adb logcat -d > "$OUT/logcat.txt"
+echo "Smoke test passed"

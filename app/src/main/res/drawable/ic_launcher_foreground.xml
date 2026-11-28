@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- folder body -->
+    <path
+        android:fillColor="@color/launcher_fg"
+        android:pathData="M32,38 L48,38 L53,43 L76,43 Q79,43 79,46 L79,70 Q79,73 76,73 L32,73 Q29,73 29,70 L29,41 Q29,38 32,38 Z" />
+    <!-- network node -->
+    <path
+        android:fillColor="@color/launcher_bg"
+        android:pathData="M54,52 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0 M45,64 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0 M63,64 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" />
+    <path
+        android:strokeColor="@color/launcher_bg"
+        android:strokeWidth="2"
+        android:pathData="M52,55 L46,62 M56,55 L62,62" />
+</vector>
